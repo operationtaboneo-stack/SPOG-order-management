@@ -38,6 +38,11 @@ const API_WHITELIST = {
   apiInvoiceDetail: { token: true },
   // Publik: verifikasi QR invoice (tanpa login, data terbatas)
   apiVerifyInvoice: { token: false },
+  // SPOG + Cek Order
+  apiOrderShare: { token: true },
+  apiSpogFile: { token: true },
+  apiCheckOrder: { token: false },
+  apiCheckSpog: { token: false },
   // Manajemen user (ADMIN)
   apiSaveUser: { token: true },
   apiResetPassword: { token: true },
@@ -65,6 +70,10 @@ function apiFunctions() {
     apiGenInvoice: apiGenInvoice,
     apiInvoiceDetail: apiInvoiceDetail,
     apiVerifyInvoice: apiVerifyInvoice,
+    apiOrderShare: apiOrderShare,
+    apiSpogFile: apiSpogFile,
+    apiCheckOrder: apiCheckOrder,
+    apiCheckSpog: apiCheckSpog,
     apiSaveUser: apiSaveUser,
     apiResetPassword: apiResetPassword,
     apiSetUserActive: apiSetUserActive

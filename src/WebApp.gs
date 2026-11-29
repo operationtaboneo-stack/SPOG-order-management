@@ -659,3 +659,131 @@ function apiVerifyInvoice(type, invoiceNo, sig) {
     return { ok: false, code: 'ERROR', message: 'Terjadi error di server saat verifikasi.' };
   }
 }
+
+// ----------------------------------------------------------------------------
+// Scan SPOG + QR "Cek Order" (publik, bertanda tangan)
+// ----------------------------------------------------------------------------
+// Link QR: PUBLIC_SITE_URL#cek=<tanda tangan>.<orderId ter-encode>
+// Tanda tangan di depan karena Order ID bisa berisi titik. Prefix 'CEK|'
+// memisahkannya dari tanda tangan invoice ('ORDER|...' / 'CANCEL|...'), jadi
+// tanda tangan invoice tidak bisa dipakai untuk link Cek Order dan sebaliknya.
+
+function orderSig(orderId) {
+  var bytes = Utilities.computeHmacSha256Signature('CEK|' + orderId, invoiceSecret());
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').substring(0, 22);
+}
+
+function orderCheckUrl(orderId) {
+  return PUBLIC_SITE_URL + '#cek=' + orderSig(orderId) + '.' + encodeURIComponent(orderId);
+}
+
+function findOrderRecord(orderId) {
+  var key = cleanText(orderId);
+  if (!key) return null;
+  var recs = buildOrderRecords();
+  for (var i = 0; i < recs.length; i++) {
+    if (String(recs[i].orderId) === key) return recs[i];
+  }
+  return null;
+}
+
+// Data order untuk halaman Cek Order / viewer SPOG (tanpa URL file Drive).
+function publicOrderRecord(r) {
+  return {
+    orderId: r.orderId,
+    fleet: r.fleet,
+    from: r.from,
+    to: r.to,
+    towingTug: r.towingTug,
+    planMovement: r.planMovement,
+    timestampOrder: r.timestampOrder,
+    status: r.status,
+    accept: r.accept ? { timestamp: r.accept.timestamp } : null,
+    complete: r.complete ? {
+      completeId: r.complete.completeId, timestamp: r.complete.timestamp, issuedDate: r.complete.issuedDate,
+      duration: r.complete.duration, minutes: r.complete.minutes, remark: r.complete.remark,
+      hasFile: !!driveFileId(r.complete.file)
+    } : null,
+    cancel: r.cancel ? { cancelId: r.cancel.cancelId, timestamp: r.cancel.timestamp, remark: r.cancel.remark } : null,
+    accCancel: r.accCancel ? { timestamp: r.accCancel.timestamp, status: r.accCancel.status } : null,
+    invoiceOrder: r.invoiceOrder ? { invoiceNo: r.invoiceOrder.invoiceNo } : null,
+    invoiceCancel: r.invoiceCancel ? { invoiceNo: r.invoiceCancel.invoiceNo } : null
+  };
+}
+
+// ID file Drive dari URL (…/file/d/<id>/… atau …?id=<id>)
+function driveFileId(url) {
+  var m = /\/d\/([\w-]{10,})/.exec(String(url || '')) || /[?&]id=([\w-]{10,})/.exec(String(url || ''));
+  return m ? m[1] : null;
+}
+
+function spogPayload(r) {
+  if (!r.complete) return svcFail('NO_SPOG', 'Order ini belum punya SPOG (belum Complete).');
+  var id = driveFileId(r.complete.file);
+  if (!id) return svcFail('NO_FILE', 'File SPOG untuk order ini tidak tercatat.');
+  var blob;
+  try {
+    blob = DriveApp.getFileById(id).getBlob();
+  } catch (e) {
+    Logger.log('ERROR baca SPOG ' + id + ': ' + e.toString());
+    return svcFail('FILE_UNAVAILABLE', 'File SPOG tidak bisa dibaca dari Google Drive (mungkin dihapus atau dipindah).');
+  }
+  var bytes = blob.getBytes();
+  return svcOk({
+    orderId: r.orderId,
+    name: blob.getName() || ('SPOG_' + r.orderId + '.pdf'),
+    size: bytes.length,
+    base64: Utilities.base64Encode(bytes),
+    checkUrl: orderCheckUrl(r.orderId),
+    record: publicOrderRecord(r)
+  });
+}
+
+function apiOrderShare(token, orderId) {
+  return apiCall(token, ROLES_ALL, function() {
+    var r = findOrderRecord(orderId);
+    if (!r) return svcFail('NOT_FOUND', 'Order tidak ditemukan.');
+    return svcOk({ orderId: r.orderId, checkUrl: orderCheckUrl(r.orderId) });
+  });
+}
+
+function apiSpogFile(token, orderId) {
+  return apiCall(token, ROLES_ALL, function() {
+    var r = findOrderRecord(orderId);
+    if (!r) return svcFail('NOT_FOUND', 'Order tidak ditemukan.');
+    return spogPayload(r);
+  });
+}
+
+// Publik: hanya jika tanda tangan cocok.
+function checkedOrder(orderId, sig) {
+  var id = cleanText(orderId);
+  if (!id || !sig || !sameText(orderSig(id), sig)) {
+    return { fail: svcFail('INVALID_SIGNATURE', 'Kode cek tidak valid. Data order ini tidak bisa dipastikan.') };
+  }
+  var r = findOrderRecord(id);
+  if (!r) return { fail: svcFail('NOT_FOUND', 'Order tidak ditemukan di sistem.') };
+  return { rec: r };
+}
+
+function apiCheckOrder(orderId, sig) {
+  try {
+    var c = checkedOrder(orderId, sig);
+    if (c.fail) return c.fail;
+    return toClient(svcOk({ record: publicOrderRecord(c.rec), checkedAt: new Date() }));
+  } catch (e) {
+    Logger.log('ERROR apiCheckOrder: ' + e.toString());
+    return { ok: false, code: 'ERROR', message: 'Terjadi error di server saat cek order.' };
+  }
+}
+
+function apiCheckSpog(orderId, sig) {
+  try {
+    var c = checkedOrder(orderId, sig);
+    if (c.fail) return c.fail;
+    return toClient(spogPayload(c.rec));
+  } catch (e) {
+    Logger.log('ERROR apiCheckSpog: ' + e.toString());
+    return { ok: false, code: 'ERROR', message: 'Terjadi error di server saat membuka SPOG.' };
+  }
+}
