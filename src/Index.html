@@ -52,6 +52,11 @@
     </form>
   </section>
 
+  <!-- ===================== VERIFIKASI INVOICE (publik, tanpa login) ===================== -->
+  <section id="view-verify" class="verify-bg hidden" aria-live="polite">
+    <div class="verify-card" id="verify-card"></div>
+  </section>
+
   <!-- ===================== APP ===================== -->
   <div id="view-app" class="app hidden">
 
@@ -460,6 +465,25 @@
     </aside>
   </div>
 
+  <!-- ===================== PRATINJAU INVOICE ===================== -->
+  <div class="invp-wrap hidden" id="invoice-preview" role="dialog" aria-modal="true" aria-labelledby="invp-title">
+    <div class="invp-bar">
+      <button type="button" class="btn btn-secondary invp-back" data-invp-close aria-label="Tutup pratinjau"><span data-icon="arrowLeft"></span><span class="invp-lbl">Kembali</span></button>
+      <div class="invp-head">
+        <div class="invp-kicker">Pratinjau invoice</div>
+        <div class="invp-title" id="invp-title">Invoice</div>
+      </div>
+      <div class="invp-actions">
+        <button type="button" class="btn btn-secondary" data-invp-copy title="Salin link verifikasi QR"><span data-icon="link"></span><span class="invp-lbl">Salin link</span></button>
+        <a class="btn btn-secondary hidden" id="invp-drive" target="_blank" rel="noopener" title="Buka file di Google Sheets"><span data-icon="external"></span><span class="invp-lbl">Google Sheets</span></a>
+        <button type="button" class="btn" data-invp-print><span data-icon="printer"></span><span>Cetak / PDF</span></button>
+      </div>
+    </div>
+    <div class="invp-scroll" id="invp-scroll">
+      <article class="inv-paper" id="invp-paper"></article>
+    </div>
+  </div>
+
   <!-- ===================== DIALOG CANCEL ===================== -->
   <div class="dialog-wrap hidden" id="cancel-dialog">
     <form class="dialog" id="form-quickcancel" role="dialog" aria-modal="true" aria-labelledby="qc-title" novalidate>
@@ -582,6 +606,7 @@
     <p class="boot-msg">Memuat SPOG Order&hellip;</p>
   </div>
 
+  <?!= include('Qr'); ?>
   <?!= include('Scripts'); ?>
 </body>
 </html>

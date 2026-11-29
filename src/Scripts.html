@@ -177,7 +177,13 @@
     refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16m0 4v-4h-4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
-    arrowRight: '<path d="M5 12h14m-5-5 5 5-5 5"/>'
+    arrowRight: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+    arrowLeft: '<path d="M19 12H5m5-5-5 5 5 5"/>',
+    link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+    printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    shield: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.3-4.4"/>',
+    shieldX: '<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9.5 9.5 5 5m0-5-5 5"/>'
   };
 
   function icon(name) {
@@ -298,6 +304,12 @@
   function docBtn(url, text, cls, ic) {
     if (!url || !/^https:\/\//i.test(String(url))) return '';
     return '<a class="doc-btn ' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + icon(ic || 'external') + esc(text) + '</a>';
+  }
+
+  // Tombol yang membuka pratinjau invoice di web (bukan file Drive).
+  function invBtn(type, invoiceNo, text, ic) {
+    if (!invoiceNo) return '';
+    return '<button type="button" class="doc-btn inv" data-invoice="' + esc(type + '|' + invoiceNo) + '">' + icon(ic || 'invoice') + esc(text) + '</button>';
   }
 
   function emptyState(title, text, ic) {
@@ -492,6 +504,13 @@
   }
 
   document.addEventListener('click', function (e) {
+    var ib = e.target.closest('[data-invoice]');
+    if (ib) {
+      e.stopPropagation();
+      var iv = ib.getAttribute('data-invoice'), cut = iv.indexOf('|');
+      openInvoicePreview(iv.substring(0, cut), iv.substring(cut + 1));
+      return;
+    }
     var cb = e.target.closest('[data-cancel]');
     if (cb) { e.stopPropagation(); openCancelDialog(cb.getAttribute('data-cancel')); return; }
     var db = e.target.closest('[data-delete]');
@@ -1153,8 +1172,8 @@
 
     var head = '<thead><tr><th>Order</th><th>Rute</th><th>Plan movement</th><th>Timestamp order</th><th>Status</th><th>Dokumen</th></tr></thead>';
     var rows = list.map(function (r) {
-      var inv = r.invoiceOrder || r.invoiceCancel;
-      var docs = docBtn(r.complete && r.complete.file, 'SPOG', '', 'file') + docBtn(inv && inv.file, 'Invoice', 'inv', 'invoice');
+      var docs = docBtn(r.complete && r.complete.file, 'SPOG', '', 'file') +
+        (r.invoiceOrder ? invBtn('ORDER', r.invoiceOrder.invoiceNo, 'Invoice') : invBtn('CANCEL', r.invoiceCancel && r.invoiceCancel.invoiceNo, 'Invoice'));
       return '<tr class="clickable" data-oid="' + esc(r.orderId) + '">' +
         '<td><div class="fleet-name">' + esc(r.fleet) + '</div><div class="oid">' + esc(r.orderId) + '</div></td>' +
         '<td class="route">' + esc(r.from) + ' → ' + esc(r.to) + '<small>Tug ' + esc(r.towingTug) + '</small></td>' +
@@ -1251,8 +1270,8 @@
 
   function openOrderDetail(r) {
     var docs = docBtn(r.complete && r.complete.file, 'Buka SPOG (PDF)', '', 'file') +
-      docBtn(r.invoiceOrder && r.invoiceOrder.file, 'Invoice ' + (r.invoiceOrder && r.invoiceOrder.invoiceNo), 'inv', 'invoice') +
-      docBtn(r.invoiceCancel && r.invoiceCancel.file, 'Invoice cancel ' + (r.invoiceCancel && r.invoiceCancel.invoiceNo), 'inv', 'invoice');
+      invBtn('ORDER', r.invoiceOrder && r.invoiceOrder.invoiceNo, 'Invoice ' + (r.invoiceOrder && r.invoiceOrder.invoiceNo)) +
+      invBtn('CANCEL', r.invoiceCancel && r.invoiceCancel.invoiceNo, 'Invoice cancel ' + (r.invoiceCancel && r.invoiceCancel.invoiceNo));
 
     var kpi = kpiInfo(r);
     var html = '<div>' + pill(r.status) + kpiBadge(r) + '<p class="muted" style="margin:8px 0 0;font-size:12px">' + esc(r.status) + '</p>' +
@@ -1565,6 +1584,7 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (!$('#invoice-preview').classList.contains('hidden')) { closeInvoicePreview(); return; }
     if (!$('#cmdk').classList.contains('hidden')) { closeCmdk(); return; }
     if (!$('#accept-dialog').classList.contains('hidden')) { closeAcceptDialog(); return; }
     if (!$('#complete-dialog').classList.contains('hidden')) { closeCompleteDialog(); return; }
@@ -1821,11 +1841,242 @@
           '<div class="inv-top"><span class="inv-icon' + (isCancel ? ' cancel' : '') + '">' + icon('invoice') + '</span>' +
           '<div style="min-width:0"><div class="inv-no">' + esc(inv.invoiceNo) + '</div><div class="inv-date">Dibuat ' + fmtDT(inv.timestamp) + '</div></div></div>' +
           '<div class="inv-orders">' + inv.orderIds.map(esc).join('<br>') + '</div>' +
-          '<div class="inv-foot"><span class="pill role">' + inv.count + ' order</span>' + docBtn(inv.file, 'Buka invoice', 'inv', 'external') + '</div>' +
+          '<div class="inv-foot"><span class="pill role">' + inv.count + ' order</span>' + invBtn(state.invoiceType, inv.invoiceNo, 'Pratinjau', 'eye') + '</div>' +
           '</div>';
       }).join('') || '<div class="card" style="grid-column:1/-1">' + emptyState('Belum ada invoice', 'Invoice dibuat otomatis setiap hari, atau generate manual di atas.', 'invoice') + '</div>';
     })(data.invoices[state.invoiceType] || []);
   }
+
+  // ==========================================================================
+  // PRATINJAU INVOICE + QR VERIFIKASI
+  // ==========================================================================
+  var invCache = {};      // 'TYPE|no' -> detail dari apiInvoiceDetail
+  var invCurrent = null;  // detail yang sedang tampil
+
+  // QR sebagai SVG (tajam saat dicetak). Zona tenang 4 modul sesuai standar.
+  function qrSvg(text, cls) {
+    if (typeof window.qrcode !== 'function') return '';
+    var q = window.qrcode(0, 'M');
+    q.addData(text);
+    q.make();
+    var n = q.getModuleCount(), quiet = 4, size = n + quiet * 2, d = '';
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (q.isDark(r, c)) d += 'M' + (c + quiet) + ' ' + (r + quiet) + 'h1v1h-1z';
+      }
+    }
+    return '<svg class="' + (cls || '') + '" viewBox="0 0 ' + size + ' ' + size + '" shape-rendering="crispEdges" role="img" aria-label="QR verifikasi invoice">' +
+      '<rect width="' + size + '" height="' + size + '" fill="#fff"/><path d="' + d + '" fill="#0b2638"/></svg>';
+  }
+
+  // 'yyyy-MM-ddTHH:mm' -> '29 November 2026'
+  function fmtLongDate(s) {
+    if (!isDT(s)) return s ? esc(s) : '–';
+    return parseInt(s.substr(8, 2), 10) + ' ' + MONTHS_LONG[parseInt(s.substr(5, 2), 10) - 1] + ' ' + s.substr(0, 4);
+  }
+  function nowStamp() {
+    var d = new Date();
+    return isoDate(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function invoicePaperHtml(d) {
+    var isCancel = d.type === 'CANCEL';
+    var kind = isCancel ? 'Invoice Cancel Order' : 'Invoice Order';
+    var cols = isCancel
+      ? ['No', 'Order ID', 'Plan Movement', 'Fleet', 'Rute', 'Towing Tug', 'Remark']
+      : ['No', 'Order ID', 'Plan Movement', 'Fleet', 'Rute', 'Towing Tug'];
+    var fleets = {};
+    d.rows.forEach(function (r) { fleets[r.fleet] = 1; });
+
+    var body = d.rows.map(function (r, i) {
+      var cells = [
+        ['No', '<span class="ip-num">' + (i + 1) + '</span>'],
+        ['Order ID', '<span class="ip-oid">' + esc(r.orderId) + '</span>' + (isCancel && r.cancelId ? '<small>' + esc(r.cancelId) + '</small>' : '')],
+        ['Plan Movement', '<span class="nowrap">' + fmtDT(r.planMovement) + '</span>'],
+        ['Fleet', '<b>' + esc(r.fleet) + '</b>'],
+        ['Rute', esc(r.from) + ' <span class="ip-arrow">→</span> ' + esc(r.to)],
+        ['Towing Tug', esc(r.towingTug || '–')]
+      ];
+      if (isCancel) cells.push(['Remark', r.remark ? esc(r.remark) : '<span class="ip-dim">–</span>']);
+      return '<tr>' + cells.map(function (c) { return '<td data-label="' + c[0] + '"><div class="ip-cell">' + c[1] + '</div></td>'; }).join('') + '</tr>';
+    }).join('');
+
+    var meta = [
+      ['Req Date', fmtLongDate(d.reqDate)],
+      ['Dibuat', fmtDT(d.createdAt)],
+      ['To', esc(d.to)],
+      ['Order by', esc(d.orderBy)],
+      ['Jabatan', esc(d.jabatan)],
+      ['Jumlah', d.rows.length + ' order · ' + Object.keys(fleets).length + ' fleet']
+    ];
+
+    return '<div class="ip-band"></div>' +
+      '<header class="ip-head">' +
+        '<div class="ip-brand"><span class="emblem ip-emblem">' + emblem() + '</span>' +
+          '<div><div class="ip-org">SPOG Terminal Section</div><div class="ip-sub">Maritim Barito Perkasa · Operation – Terminal Section</div></div></div>' +
+        '<div class="ip-doc">' +
+          '<div class="ip-doc-text"><span class="ip-kind">' + kind + '</span><div class="ip-no">' + esc(d.invoiceNo) + '</div>' +
+            '<div class="ip-qr-cap">' + icon('shield') + 'Pindai QR untuk cek keaslian</div></div>' +
+          '<div class="ip-qr">' + qrSvg(d.verifyUrl) + '</div>' +
+        '</div>' +
+      '</header>' +
+      '<section class="ip-meta">' + meta.map(function (m) {
+        return '<div class="ip-meta-item"><span>' + m[0] + '</span><b>' + m[1] + '</b></div>';
+      }).join('') + '</section>' +
+      '<table class="ip-table"><thead><tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead>' +
+      '<tbody>' + body + '</tbody>' +
+      '<tfoot><tr><td colspan="' + cols.length + '">Total <b>' + d.rows.length + ' order</b></td></tr></tfoot></table>' +
+      '<section class="ip-sign">' +
+        '<div class="ip-sign-box"><span>Diajukan oleh</span><div class="ip-sign-space"></div><b>' + esc(d.jabatan) + '</b><small>' + esc(d.orderBy) + '</small></div>' +
+        '<div class="ip-sign-box"><span>Diterima oleh</span><div class="ip-sign-space"></div><b>' + esc(d.to) + '</b><small>Tanggal: ____ / ____ / ________</small></div>' +
+      '</section>' +
+      '<footer class="ip-foot"><span>Dokumen dibuat otomatis oleh sistem SPOG Order. Keaslian dapat dicek dengan memindai QR di kanan atas.</span>' +
+        '<span class="nowrap ip-printed">Dicetak ' + fmtDT(nowStamp()) + '</span></footer>';
+  }
+
+  function invoiceLoadingHtml() {
+    return '<div class="ip-loading"><div class="skel" style="height:64px"></div><div class="skel" style="height:90px"></div>' +
+      '<div class="skel" style="height:220px"></div></div>';
+  }
+
+  function openInvoicePreview(type, invoiceNo) {
+    var wrap = $('#invoice-preview');
+    var paper = $('#invp-paper');
+    var key = type + '|' + invoiceNo;
+    invCurrent = null;
+    wrap.setAttribute('data-key', key);
+    $('#invp-title').textContent = invoiceNo;
+    $('#invp-drive').classList.add('hidden');
+    paper.className = 'inv-paper' + (type === 'CANCEL' ? ' is-cancel' : '');
+    wrap.classList.remove('hidden');
+    document.body.classList.add('invp-open');
+    $('#invp-scroll').scrollTop = 0;
+
+    function show(d) {
+      invCurrent = d;
+      paper.innerHTML = invoicePaperHtml(d);
+      var drive = $('#invp-drive');
+      if (d.file && /^https:\/\//i.test(String(d.file))) { drive.href = d.file; drive.classList.remove('hidden'); }
+    }
+    if (invCache[key]) { show(invCache[key]); return; }
+
+    paper.innerHTML = invoiceLoadingHtml();
+    authed('apiInvoiceDetail', type, invoiceNo).then(function (res) {
+      if (wrap.getAttribute('data-key') !== key || wrap.classList.contains('hidden')) return; // sudah ditutup / pindah
+      if (!res.ok) {
+        paper.innerHTML = '<div class="ip-error">' + emptyState('Invoice tidak bisa dimuat', res.message, 'alert') +
+          '<button type="button" class="btn btn-secondary" data-invoice="' + esc(key) + '">' + icon('refresh') + 'Coba lagi</button></div>';
+        return;
+      }
+      invCache[key] = res.data;
+      show(res.data);
+    });
+  }
+
+  function closeInvoicePreview() {
+    var wrap = $('#invoice-preview');
+    wrap.classList.add('hidden');
+    wrap.removeAttribute('data-key');
+    document.body.classList.remove('invp-open');
+    invCurrent = null;
+  }
+
+  function printInvoice() {
+    if (!invCurrent) { toast('Tunggu invoice selesai dimuat.', 'alert'); return; }
+    var title = document.title;
+    var printed = $('#invp-paper .ip-printed');
+    if (printed) printed.innerHTML = 'Dicetak ' + fmtDT(nowStamp());
+    // Nama file PDF bawaan browser mengikuti judul halaman
+    document.title = 'Invoice ' + invCurrent.invoiceNo.replace(/\//g, '-');
+    document.body.classList.add('inv-printing');
+    var cleaned = false;
+    var done = function () {
+      if (cleaned) return;
+      cleaned = true;
+      document.body.classList.remove('inv-printing');
+      document.title = title;
+      window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
+    window.print();
+    setTimeout(done, 2000); // cadangan untuk browser tanpa event afterprint
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { if (document.execCommand('copy')) resolve(); else reject(); } catch (e) { reject(e); }
+      document.body.removeChild(ta);
+    });
+  }
+
+  $('#invoice-preview').addEventListener('click', function (e) {
+    if (e.target.closest('[data-invp-close]') || e.target.id === 'invp-scroll') { closeInvoicePreview(); return; }
+    if (e.target.closest('[data-invp-print]')) { printInvoice(); return; }
+    if (e.target.closest('[data-invp-copy]')) {
+      if (!invCurrent) return;
+      var url = invCurrent.verifyUrl;
+      copyText(url).then(function () { toast('Link verifikasi disalin', 'link'); },
+        function () { window.prompt('Salin link verifikasi:', url); });
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // Halaman verifikasi publik: <situs>#verify=TYPE.<invoiceNo>.<tanda tangan>
+  // --------------------------------------------------------------------------
+  function parseVerifyHash() {
+    var m = /^#verify=(ORDER|CANCEL)\.([^.]+)\.([\w-]+)$/.exec(location.hash || '');
+    if (!m) return null;
+    try { return { type: m[1], invoiceNo: decodeURIComponent(m[2]), sig: m[3] }; } catch (e) { return null; }
+  }
+
+  function showVerify(v) {
+    hideBoot();
+    closeInvoicePreview();
+    $('#view-login').classList.add('hidden');
+    $('#view-app').classList.add('hidden');
+    $('#view-verify').classList.remove('hidden');
+    var card = $('#verify-card');
+    var head = '<div class="verify-brand"><span class="emblem">' + emblem() + '</span><div><b>SPOG Order</b><small>Verifikasi dokumen</small></div></div>';
+    card.innerHTML = head + '<div class="verify-loading"><div class="skel" style="height:72px"></div><div class="skel" style="height:120px"></div></div>';
+    call('apiVerifyInvoice', v.type, v.invoiceNo, v.sig).then(function (res) {
+      var back = '<button type="button" class="btn btn-block" data-verify-exit>' + (state.user ? 'Kembali ke aplikasi' : 'Masuk ke aplikasi') + '</button>';
+      if (!res.ok) {
+        card.innerHTML = head +
+          '<div class="verify-status bad">' + icon('shieldX') + '<div><b>Tidak dapat diverifikasi</b><p>' + esc(res.message) + '</p></div></div>' +
+          '<p class="verify-note">Pastikan QR dipindai langsung dari dokumen asli. Hubungi Operation – Terminal Section jika ragu.</p>' + back;
+        return;
+      }
+      var d = res.data;
+      card.innerHTML = head +
+        '<div class="verify-status ok">' + icon('shield') + '<div><b>Invoice asli</b><p>Diterbitkan oleh sistem SPOG Order, Maritim Barito Perkasa.</p></div></div>' +
+        kv([
+          ['Nomor', d.invoiceNo],
+          ['Jenis', d.type === 'CANCEL' ? 'Invoice Cancel Order' : 'Invoice Order'],
+          ['Req Date', fmtLongDate(d.reqDate), true],
+          ['Dibuat', fmtDT(d.createdAt), true],
+          ['Jumlah', d.count + ' order']
+        ]) +
+        '<div class="verify-ids"><span>Order ID</span>' + d.orderIds.map(function (x) { return '<code>' + esc(x) + '</code>'; }).join('') + '</div>' +
+        back;
+    });
+  }
+
+  $('#view-verify').addEventListener('click', function (e) {
+    if (!e.target.closest('[data-verify-exit]')) return;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { location.hash = ''; }
+    $('#view-verify').classList.add('hidden');
+    if (state.user) { $('#view-app').classList.remove('hidden'); return; }
+    startSession();
+  });
+
+  window.addEventListener('hashchange', function () {
+    var v = parseVerifyHash();
+    if (v) showVerify(v);
+  });
 
   $$('#invoice-tabs .qbtn').forEach(function (b) {
     b.addEventListener('click', function () { state.invoiceType = b.getAttribute('data-tab'); renderInvoices(); });
@@ -2461,22 +2712,29 @@
   hydrate(document);
   setTheme(currentTheme(), false);
   initOrderFilters();
-  var saved = store.get('spog_token');
-  if (saved) {
-    loading(true);
-    authedWith(saved, 'apiWhoAmI').then(function (res) {
-      loading(false);
-      if (res.ok) {
-        state.token = saved;
-        state.user = res.data.user;
-        showApp();
-      } else {
-        store.del('spog_token');
-        showLogin();
-      }
-    });
-  } else {
-    showLogin();
+  function startSession() {
+    var saved = store.get('spog_token');
+    if (saved) {
+      loading(true);
+      authedWith(saved, 'apiWhoAmI').then(function (res) {
+        loading(false);
+        if (res.ok) {
+          state.token = saved;
+          state.user = res.data.user;
+          showApp();
+        } else {
+          store.del('spog_token');
+          showLogin();
+        }
+      });
+    } else {
+      showLogin();
+    }
   }
+
+  // Link QR invoice (#verify=...) dibuka tanpa login; selain itu alur biasa.
+  var verifyReq = parseVerifyHash();
+  if (verifyReq) showVerify(verifyReq);
+  else startSession();
 })();
 </script>
