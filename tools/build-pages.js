@@ -113,7 +113,7 @@ const headTags = [
   '<meta name="application-name" content="' + escAttr(siteName) + '">',
   '<meta name="mobile-web-app-capable" content="yes">',
   '<meta name="apple-mobile-web-app-capable" content="yes">',
-  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+  '<meta name="apple-mobile-web-app-status-bar-style" content="default">',
   '<meta name="apple-mobile-web-app-title" content="' + escAttr(config.shortName || siteName) + '">',
   '<link rel="manifest" href="manifest.webmanifest">'
 ];
@@ -127,12 +127,12 @@ if (hasManifestIcons) {
 const viewportRe = /<meta name="viewport"[^>]*>/;
 if (!viewportRe.test(page)) fail('meta viewport tidak ditemukan di src/Index.html.');
 page = page.replace(viewportRe, function (m) {
-  return m.replace('initial-scale=1', 'initial-scale=1, viewport-fit=cover') + '\n  ' + headTags.join('\n  ');
+  return m + '\n  ' + headTags.join('\n  ');
 });
 
 const swRegister =
   '<script>\n' +
-  '  if (\'serviceWorker\' in navigator && location.protocol === \'https:\') {\n' +
+  '  if (\'serviceWorker\' in navigator && window.isSecureContext) {\n' +
   '    window.addEventListener(\'load\', function () { navigator.serviceWorker.register(\'sw.js\').catch(function () {}); });\n' +
   '  }\n' +
   '</script>\n';
