@@ -44,7 +44,7 @@
   var CONFIG = window.SPOG_CONFIG || {};
   var TIMEOUT_MS = 120 * 1000;
   var LONG_TIMEOUT_MS = 6 * 60 * 1000; // upload PDF & generate invoice (batas eksekusi Apps Script 6 menit)
-  var LONG_FNS = { apiCompleteOrder: 1, apiEditComplete: 1, apiGenInvoice: 1 };
+  var LONG_FNS = { apiCompleteOrder: 1, apiEditComplete: 1, apiGenInvoice: 1, apiSpogFile: 1, apiCheckSpog: 1 };
 
   function gasRunner() {
     return (window.google && google.script && google.script.run) ? google.script.run : null;
@@ -179,6 +179,8 @@
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     arrowRight: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
     arrowLeft: '<path d="M19 12H5m5-5-5 5 5 5"/>',
+    minus: '<path d="M5 12h14"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
     printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -304,6 +306,12 @@
   function docBtn(url, text, cls, ic) {
     if (!url || !/^https:\/\//i.test(String(url))) return '';
     return '<a class="doc-btn ' + (cls || '') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + icon(ic || 'external') + esc(text) + '</a>';
+  }
+
+  // Tombol yang membuka viewer scan SPOG di web.
+  function spogBtn(orderId, text) {
+    if (!orderId) return '';
+    return '<button type="button" class="doc-btn" data-spog="' + esc(orderId) + '">' + icon('file') + esc(text || 'SPOG') + '</button>';
   }
 
   // Tombol yang membuka pratinjau invoice di web (bukan file Drive).
@@ -504,6 +512,8 @@
   }
 
   document.addEventListener('click', function (e) {
+    var sb = e.target.closest('[data-spog]');
+    if (sb) { e.stopPropagation(); openSpogViewer(sb.getAttribute('data-spog')); return; }
     var ib = e.target.closest('[data-invoice]');
     if (ib) {
       e.stopPropagation();
@@ -1172,7 +1182,7 @@
 
     var head = '<thead><tr><th>Order</th><th>Rute</th><th>Plan movement</th><th>Timestamp order</th><th>Status</th><th>Dokumen</th></tr></thead>';
     var rows = list.map(function (r) {
-      var docs = docBtn(r.complete && r.complete.file, 'SPOG', '', 'file') +
+      var docs = (r.complete && r.complete.file ? spogBtn(r.orderId, 'SPOG') : '') +
         (r.invoiceOrder ? invBtn('ORDER', r.invoiceOrder.invoiceNo, 'Invoice') : invBtn('CANCEL', r.invoiceCancel && r.invoiceCancel.invoiceNo, 'Invoice'));
       return '<tr class="clickable" data-oid="' + esc(r.orderId) + '">' +
         '<td><div class="fleet-name">' + esc(r.fleet) + '</div><div class="oid">' + esc(r.orderId) + '</div></td>' +
@@ -1269,7 +1279,7 @@
   }
 
   function openOrderDetail(r) {
-    var docs = docBtn(r.complete && r.complete.file, 'Buka SPOG (PDF)', '', 'file') +
+    var docs = (r.complete && r.complete.file ? spogBtn(r.orderId, 'Lihat scan SPOG') : '') +
       invBtn('ORDER', r.invoiceOrder && r.invoiceOrder.invoiceNo, 'Invoice ' + (r.invoiceOrder && r.invoiceOrder.invoiceNo)) +
       invBtn('CANCEL', r.invoiceCancel && r.invoiceCancel.invoiceNo, 'Invoice cancel ' + (r.invoiceCancel && r.invoiceCancel.invoiceNo));
 
@@ -1278,6 +1288,7 @@
       (kpi ? '<p class="kpi-note">KPI maks 4 jam · ' + (kpi.state === 'over' ? 'SPOG selesai dalam ' : 'sudah berjalan ') + esc(fmtMinutes(kpi.minutes)) +
         ' (lewat ' + esc(fmtMinutes(kpi.minutes - KPI_MINUTES)) + ')</p>' : '') + '</div>' +
       journeyHtml(r) +
+      shareCardSkeleton(r) +
       (r.cancel ? '<div class="cancel-reason">' + icon('ban') + '<div><b>Alasan cancel</b>' +
         (cancelRemark(r) ? '<p>' + esc(cancelRemark(r)) + '</p>' : '<p class="empty-note">Tanpa alasan tercatat</p>') +
         '<small>' + esc(r.cancel.cancelId) + ' · ' + fmtDT(r.cancel.timestamp) + '</small></div></div>' : '') +
@@ -1291,7 +1302,7 @@
       stage('Complete (SPOG)', 'certificate', r.complete ? 'done' : 'pending', r.complete && r.complete.timestamp, r.complete && kv([
         ['Complete ID', r.complete.completeId], ['Order Status', r.complete.orderStatus],
         ['Issued Date', fmtDT(r.complete.issuedDate), true], ['Durasi', r.complete.duration], ['Remark', r.complete.remark],
-        ['File', docBtn(r.complete.file, 'Buka PDF', '', 'file') || '–', true]
+        ['File', '<div class="doc-btns">' + spogBtn(r.orderId, 'Lihat scan') + docBtn(r.complete.file, 'Drive', '', 'external') + '</div>', true]
       ])) +
       (r.cancel ? stage('Cancel', 'ban', 'cancel', r.cancel.timestamp, kv([['Cancel ID', r.cancel.cancelId], ['Remark', r.cancel.remark]])) : '') +
       (r.cancel ? stage('Accept cancel', 'checkCircle', r.accCancel ? 'cancel' : 'pending', r.accCancel && r.accCancel.timestamp, r.accCancel && kv([
@@ -1301,6 +1312,7 @@
     $('#drawer-title').textContent = r.fleet + ' · ' + r.orderId;
     $('#drawer-body').innerHTML = html;
     $('#drawer').classList.remove('hidden');
+    fillShareCard(r);
   }
 
   // --------------------------------------------------------------------------
@@ -1584,6 +1596,9 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    var qz = document.querySelector('.qr-zoom');
+    if (qz) { qz.remove(); return; }
+    if (!$('#spog-viewer').classList.contains('hidden')) { closeSpogViewer(); return; }
     if (!$('#invoice-preview').classList.contains('hidden')) { closeInvoicePreview(); return; }
     if (!$('#cmdk').classList.contains('hidden')) { closeCmdk(); return; }
     if (!$('#accept-dialog').classList.contains('hidden')) { closeAcceptDialog(); return; }
@@ -1751,7 +1766,7 @@
           showResult('SPOG tersimpan', NOTIF, [
             ['Order ID', res.data.orderId], ['Complete ID', res.data.completeId],
             ['Durasi', res.data.duration], ['Disimpan sebagai', res.data.savedFileName],
-            ['File SPOG', docBtn(res.data.file, 'Buka PDF', '', 'file'), true]
+            ['File SPOG', res.data.file ? spogBtn(res.data.orderId, 'Lihat scan SPOG') : '–', true]
           ]);
           if (!res.data.uploadFailed) confetti($('#input-result .result-card'));
         }
@@ -1769,7 +1784,7 @@
           ['Order ID', res.data.orderId],
           ['Field direvisi', res.data.updatedFields.length ? res.data.updatedFields.join(', ') : 'Tidak ada'],
           ['Issued Date', fmtDT(res.data.issuedDate), true], ['Remark', res.data.remark],
-          ['File SPOG', docBtn(res.data.file, 'Buka PDF', '', 'file') || '–', true]
+          ['File SPOG', res.data.file ? spogBtn(res.data.orderId, 'Lihat scan SPOG') : '–', true]
         ]);
         return res;
       });
@@ -2036,10 +2051,12 @@
   function showVerify(v) {
     hideBoot();
     closeInvoicePreview();
+    if (!$('#spog-viewer').classList.contains('hidden')) closeSpogViewer();
     $('#view-login').classList.add('hidden');
     $('#view-app').classList.add('hidden');
     $('#view-verify').classList.remove('hidden');
     var card = $('#verify-card');
+    card.classList.remove('wide');
     var head = '<div class="verify-brand"><span class="emblem">' + emblem() + '</span><div><b>SPOG Order</b><small>Verifikasi dokumen</small></div></div>';
     card.innerHTML = head + '<div class="verify-loading"><div class="skel" style="height:72px"></div><div class="skel" style="height:120px"></div></div>';
     call('apiVerifyInvoice', v.type, v.invoiceNo, v.sig).then(function (res) {
@@ -2069,13 +2086,624 @@
     if (!e.target.closest('[data-verify-exit]')) return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { location.hash = ''; }
     $('#view-verify').classList.add('hidden');
+    closeSpogViewer();
     if (state.user) { $('#view-app').classList.remove('hidden'); return; }
     startSession();
   });
 
   window.addEventListener('hashchange', function () {
+    var p = parsePublicHash();
+    if (p) showPublic(p);
+  });
+
+  // ==========================================================================
+  // VIEWER SCAN SPOG (pdf.js) + QR CEK ORDER
+  // ==========================================================================
+  // pdf.js dimuat saat pertama dibutuhkan dari cdnjs (versi dikunci + SRI).
+  var PDFJS = {
+    lib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    libSri: 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==',
+    worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+    workerSri: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw=='
+  };
+  var pdfjsPromise = null;
+
+  function loadPdfJs() {
+    if (pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = PDFJS.lib;
+      s.integrity = PDFJS.libSri;
+      s.crossOrigin = 'anonymous';
+      s.referrerPolicy = 'no-referrer';
+      s.onload = function () {
+        var lib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+        if (lib) resolve(lib); else reject(new Error('Pembaca PDF tidak termuat.'));
+      };
+      s.onerror = function () { reject(new Error('Pembaca PDF gagal dimuat. Periksa koneksi internet.')); };
+      document.head.appendChild(s);
+    }).then(function (lib) {
+      // Worker diambil dengan cek integritas lalu dijalankan dari blob (aman lintas origin).
+      return fetch(PDFJS.worker, { integrity: PDFJS.workerSri, mode: 'cors', credentials: 'omit' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function (src) {
+          lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+          return lib;
+        });
+    });
+    pdfjsPromise.catch(function () { pdfjsPromise = null; });
+    return pdfjsPromise;
+  }
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function fmtBytes(n) {
+    if (!n && n !== 0) return '';
+    return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+
+  var ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+  var spog = { data: null, bytes: null, pdf: null, pages: [], zoomIdx: 2, seq: 0, observer: null, publicSig: null, orderId: null };
+
+  // Langkah timeline untuk lembar cetak (warna tetap, tidak ikut tema).
+  function sheetSteps(r) {
+    return '<ol class="ss-steps">' + journeySteps(r).map(function (st) {
+      return '<li class="' + (st.done ? 'done' : '') + (st.cancel ? ' cancel' : '') + '"><span class="ss-dot">' + icon(st.ic) + '</span>' +
+        '<b>' + esc(st.lbl) + '</b><small>' + (st.t ? fmtDT(st.t) : 'Belum') + '</small></li>';
+    }).join('') + '</ol>';
+  }
+
+  function spogSheetHtml(d) {
+    var r = d.record, c = r.complete || {};
+    var cancelled = !!r.cancel;
+    var kpi = kpiInfo(r);
+    var meta = [
+      ['Order ID', '<span class="ip-oid">' + esc(r.orderId) + '</span>'],
+      ['Fleet', esc(r.fleet)],
+      ['Towing Tug', esc(r.towingTug || '–')],
+      ['Rute', esc(r.from) + ' <span class="ip-arrow">→</span> ' + esc(r.to)],
+      ['Plan Movement', fmtDT(r.planMovement)],
+      ['Issued Date', fmtDT(c.issuedDate)],
+      ['SPOG diunggah', fmtDT(c.timestamp)],
+      ['Durasi', esc(c.duration || '–') + (kpi ? ' <span class="ss-kpi">Lewat KPI 4 jam</span>' : '')],
+      ['Status', esc(statusShort(r.status))]
+    ];
+    return '<div class="ip-band"></div>' +
+      '<header class="ip-head">' +
+        '<div class="ip-brand"><span class="emblem ip-emblem">' + emblem() + '</span>' +
+          '<div><div class="ip-org">SPOG Terminal Section</div><div class="ip-sub">Maritim Barito Perkasa · Operation – Terminal Section</div></div></div>' +
+        '<div class="ip-doc">' +
+          '<div class="ip-doc-text"><span class="ip-kind">' + (cancelled ? 'SPOG Issued · Order Dibatalkan' : 'SPOG Issued') + '</span>' +
+            '<div class="ip-no">' + esc(c.completeId || r.orderId) + '</div>' +
+            '<div class="ip-qr-cap">' + icon('shield') + 'Pindai QR untuk cek keaslian</div></div>' +
+          '<div class="ip-qr">' + qrSvg(d.checkUrl) + '</div>' +
+        '</div>' +
+      '</header>' +
+      '<section class="ip-meta">' + meta.map(function (m) {
+        return '<div class="ip-meta-item"><span>' + m[0] + '</span><b>' + m[1] + '</b></div>';
+      }).join('') + '</section>' +
+      sheetSteps(r) +
+      (c.remark ? '<div class="ss-note"><span>Remark SPOG</span>' + esc(c.remark) + '</div>' : '') +
+      (cancelled ? '<div class="ss-note bad"><span>Order dibatalkan · ' + fmtDT(r.cancel.timestamp) + '</span>' +
+        esc(r.cancel.remark || 'Tanpa alasan tercatat') + (r.accCancel ? ' <em>(sudah diketahui Agen ' + fmtDT(r.accCancel.timestamp) + ')</em>' : ' <em>(menunggu Acc Agen)</em>') + '</div>' : '') +
+      '<footer class="ip-foot"><span>Lembar pengantar scan SPOG, dibuat otomatis oleh sistem SPOG Order. Pindai QR untuk melihat status terbaru order ini.</span>' +
+        '<span class="nowrap ip-printed">Dicetak ' + fmtDT(nowStamp()) + '</span></footer>';
+  }
+
+  function spogFitWidth() {
+    var sc = $('#spog-scroll');
+    return Math.max(240, Math.min(880, sc.clientWidth - (window.innerWidth < 680 ? 20 : 40)));
+  }
+
+  function spogLayout() {
+    var w = Math.round(spogFitWidth() * ZOOMS[spog.zoomIdx]);
+    $('#spog-pages').style.width = w + 'px';
+    spog.pages.forEach(function (p) {
+      p.cssW = w;
+      p.el.style.width = w + 'px';
+      p.el.style.height = Math.round(w * p.h / p.w) + 'px';
+    });
+    $('#spog-zoom-lbl').textContent = Math.round(ZOOMS[spog.zoomIdx] * 100) + '%';
+    spog.seq++;
+    if (spog.observer) spog.pages.forEach(function (p) { spog.observer.unobserve(p.el); spog.observer.observe(p.el); });
+  }
+
+  function renderSpogPage(p) {
+    if (!spog.pdf || p.renderedAt === p.cssW + ':' + spog.seq || p.busy) return;
+    var seq = spog.seq, pdf = spog.pdf;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var scale = p.cssW / p.w * dpr;
+    var maxPx = 14e6;
+    if (p.w * scale * p.h * scale > maxPx) scale = Math.sqrt(maxPx / (p.w * p.h));
+    p.busy = true;
+    pdf.getPage(p.n).then(function (page) {
+      var vp = page.getViewport({ scale: scale });
+      var c = document.createElement('canvas');
+      c.width = Math.floor(vp.width);
+      c.height = Math.floor(vp.height);
+      return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () {
+        if (seq !== spog.seq || pdf !== spog.pdf) return;
+        var old = p.el.querySelector('canvas');
+        if (old) p.el.replaceChild(c, old); else p.el.insertBefore(c, p.el.firstChild);
+        p.el.classList.add('ready');
+        p.renderedAt = p.cssW + ':' + seq;
+      });
+    }).catch(function (e) { console.error(e); }).then(function () {
+      p.busy = false;
+      if (seq !== spog.seq && spog.observer) { spog.observer.unobserve(p.el); spog.observer.observe(p.el); }
+    });
+  }
+
+  function updatePageIndicator() {
+    var ind = $('#spog-pageind');
+    if (!spog.pages.length) { ind.classList.add('hidden'); return; }
+    var sc = $('#spog-scroll'), mid = sc.scrollTop + sc.clientHeight / 2, cur = 1;
+    spog.pages.forEach(function (p) { if (p.el.offsetTop <= mid) cur = p.n; });
+    ind.textContent = 'Halaman ' + cur + ' / ' + spog.pages.length;
+    ind.classList.remove('hidden');
+  }
+
+  function spogStatus(html) {
+    $('#spog-pages').innerHTML = '<div class="spog-status">' + html + '</div>';
+  }
+
+  function resetSpog() {
+    if (spog.observer) spog.observer.disconnect();
+    if (spog.pdf) { try { spog.pdf.destroy(); } catch (e) {} }
+    spog.data = null; spog.bytes = null; spog.pdf = null; spog.pages = []; spog.observer = null; spog.zoomIdx = 2; spog.seq++;
+  }
+
+  // opts: { orderId, sig } — sig ada = mode publik (dari halaman Cek Order)
+  function openSpogViewer(orderId, sig) {
+    resetSpog();
+    spog.orderId = orderId;
+    spog.publicSig = sig || null;
+    var wrap = $('#spog-viewer');
+    wrap.setAttribute('data-oid', orderId);
+    wrap.classList.toggle('is-public', !!sig);
+    $('#spog-title').textContent = orderId;
+    $('#spog-zoom').classList.add('hidden');
+    $('#spog-pageind').classList.add('hidden');
+    var rec = state.index && state.index[orderId];
+    var drive = $('#spog-drive');
+    if (!sig && rec && rec.complete && /^https:\/\//i.test(String(rec.complete.file || ''))) { drive.href = rec.complete.file; drive.classList.remove('hidden'); }
+    else drive.classList.add('hidden');
+    $('#spog-stack').innerHTML = '<article class="inv-paper spog-sheet" id="spog-sheet">' + invoiceLoadingHtml() + '</article>' +
+      '<div class="spog-doc-head" id="spog-doc-head"></div><div class="spog-pages" id="spog-pages"></div>';
+    wrap.classList.remove('hidden');
+    document.body.classList.add('invp-open');
+    $('#spog-scroll').scrollTop = 0;
+
+    var req = sig ? call('apiCheckSpog', orderId, sig) : authed('apiSpogFile', orderId);
+    req.then(function (res) {
+      if (wrap.getAttribute('data-oid') !== orderId || wrap.classList.contains('hidden')) return;
+      if (!res.ok) {
+        $('#spog-sheet').innerHTML = '<div class="ip-error">' + emptyState('SPOG tidak bisa dimuat', res.message, 'alert') +
+          '<button type="button" class="btn btn-secondary" data-spog-retry>' + icon('refresh') + 'Coba lagi</button></div>';
+        $('#spog-pages').innerHTML = '';
+        return;
+      }
+      var d = res.data;
+      spog.data = d;
+      spog.bytes = b64ToBytes(d.base64);
+      d.base64 = null; // hemat memori, byte sudah disimpan
+      var sheet = $('#spog-sheet');
+      sheet.className = 'inv-paper spog-sheet' + (d.record.cancel ? ' is-cancel' : '');
+      sheet.innerHTML = spogSheetHtml(d);
+      $('#spog-doc-head').innerHTML = '<b>' + icon('file') + 'Scan dokumen</b><span id="spog-doc-meta">' + esc(d.name) + ' · ' + fmtBytes(d.size) + '</span>';
+      spogStatus('<div class="spinner"></div>Menyiapkan tampilan dokumen…');
+
+      loadPdfJs().then(function (lib) {
+        return lib.getDocument({ data: spog.bytes.slice(0), isEvalSupported: false }).promise;
+      }).then(function (pdf) {
+        if (spog.data !== d) { pdf.destroy(); return; }
+        spog.pdf = pdf;
+        var jobs = [];
+        for (var i = 1; i <= pdf.numPages; i++) jobs.push(pdf.getPage(i));
+        return Promise.all(jobs).then(function (pages) {
+          if (spog.data !== d) return;
+          $('#spog-doc-meta').textContent = d.name + ' · ' + pdf.numPages + ' halaman · ' + fmtBytes(d.size);
+          var box = $('#spog-pages');
+          box.innerHTML = '';
+          spog.pages = pages.map(function (pg, idx) {
+            var vp = pg.getViewport({ scale: 1 });
+            var el = document.createElement('div');
+            el.className = 'spog-page';
+            el.innerHTML = '<span class="spog-pno">' + (idx + 1) + ' / ' + pages.length + '</span>';
+            box.appendChild(el);
+            return { n: idx + 1, w: vp.width, h: vp.height, el: el, cssW: 0 };
+          });
+          spog.observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (en) {
+              if (!en.isIntersecting) return;
+              var p = spog.pages.filter(function (x) { return x.el === en.target; })[0];
+              if (p) renderSpogPage(p);
+            });
+          }, { root: $('#spog-scroll'), rootMargin: '800px 0px' });
+          $('#spog-zoom').classList.remove('hidden');
+          spogLayout();
+          updatePageIndicator();
+        });
+      }).catch(function (e) {
+        if (spog.data !== d) return;
+        spogStatus(icon('alert') + '<b>Dokumen tidak bisa ditampilkan di sini</b><span>' + esc(e && e.message ? e.message : e) + '</span>' +
+          '<button type="button" class="btn btn-secondary" data-spog-download>' + icon('download') + 'Unduh PDF asli</button>');
+      });
+    });
+  }
+
+  function closeSpogViewer() {
+    $('#spog-viewer').classList.add('hidden');
+    $('#spog-viewer').removeAttribute('data-oid');
+    if ($('#invoice-preview').classList.contains('hidden')) document.body.classList.remove('invp-open');
+    resetSpog();
+  }
+
+  function spogFileName() {
+    var n = (spog.data && spog.data.name) || ('SPOG ' + spog.orderId);
+    return /\.pdf$/i.test(n) ? n : n + '.pdf';
+  }
+
+  function downloadSpog() {
+    if (!spog.bytes) return;
+    var url = URL.createObjectURL(new Blob([spog.bytes], { type: 'application/pdf' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = spogFileName(); a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  // Cetak: lembar SPOG + setiap halaman PDF sebagai gambar resolusi cetak.
+  function printSpog(btn) {
+    if (!spog.data) { toast('Tunggu SPOG selesai dimuat.', 'alert'); return; }
+    var box = $('#spog-print');
+    var printed = $('#spog-sheet .ip-printed');
+    if (printed) printed.innerHTML = 'Dicetak ' + fmtDT(nowStamp());
+    box.innerHTML = '<article class="' + $('#spog-sheet').className + '">' + $('#spog-sheet').innerHTML + '</article>';
+    if (btn) btn.disabled = true;
+    loading(true);
+    var jobs = Promise.resolve();
+    if (spog.pdf) {
+      spog.pages.forEach(function (p) {
+        jobs = jobs.then(function () {
+          return spog.pdf.getPage(p.n).then(function (page) {
+            var scale = Math.min(1700 / p.w, 3);
+            var vp = page.getViewport({ scale: scale });
+            var c = document.createElement('canvas');
+            c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+            return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () {
+              var wrapEl = document.createElement('div');
+              wrapEl.className = 'spog-print-page' + (p.w > p.h ? ' landscape' : '');
+              var img = new Image();
+              img.alt = 'Halaman ' + p.n;
+              img.src = c.toDataURL('image/jpeg', 0.92);
+              wrapEl.appendChild(img);
+              box.appendChild(wrapEl);
+              return new Promise(function (res) { if (img.complete) res(); else { img.onload = res; img.onerror = res; } });
+            });
+          });
+        });
+      });
+    }
+    jobs.then(function () {
+      loading(false);
+      if (btn) btn.disabled = false;
+      var title = document.title;
+      document.title = spogFileName().replace(/\.pdf$/i, '');
+      document.body.classList.add('spog-printing');
+      var cleaned = false;
+      var done = function () {
+        if (cleaned) return;
+        cleaned = true;
+        document.body.classList.remove('spog-printing');
+        document.title = title;
+        box.innerHTML = '';
+        window.removeEventListener('afterprint', done);
+      };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 2000);
+    }, function (e) {
+      loading(false);
+      if (btn) btn.disabled = false;
+      toast('Gagal menyiapkan cetak: ' + (e && e.message ? e.message : e), 'alert');
+    });
+  }
+
+  $('#spog-viewer').addEventListener('click', function (e) {
+    if (e.target.closest('[data-spog-close]') || e.target.id === 'spog-scroll') { closeSpogViewer(); return; }
+    if (e.target.closest('[data-spog-retry]')) { openSpogViewer(spog.orderId, spog.publicSig); return; }
+    if (e.target.closest('[data-spog-download]')) { downloadSpog(); return; }
+    var pb = e.target.closest('[data-spog-print]');
+    if (pb) { printSpog(pb); return; }
+    if (e.target.closest('[data-spog-share]')) { if (spog.data) shareOrderLink(spog.data.record, spog.data.checkUrl); return; }
+    var z = e.target.closest('[data-spog-zoom]');
+    if (z && spog.pages.length) {
+      var dir = parseInt(z.getAttribute('data-spog-zoom'), 10);
+      spog.zoomIdx = dir === 0 ? 2 : Math.max(0, Math.min(ZOOMS.length - 1, spog.zoomIdx + dir));
+      spogLayout();
+    }
+  });
+  $('#spog-scroll').addEventListener('scroll', function () {
+    if (spog.pages.length) window.requestAnimationFrame(updatePageIndicator);
+  }, { passive: true });
+  window.addEventListener('resize', function () {
+    if (!$('#spog-viewer').classList.contains('hidden') && spog.pages.length) spogLayout();
+  });
+
+  // --------------------------------------------------------------------------
+  // QR Cek Order di detail order: tampil, bagikan, salin, unduh kartu PNG
+  // --------------------------------------------------------------------------
+  var shareCache = {};
+  var shareRec = null; // record order di drawer yang kartu QR-nya sedang tampil
+
+  function shareCardSkeleton(r) {
+    return '<div class="share-card" id="share-card" data-oid="' + esc(r.orderId) + '">' +
+      '<div class="share-qr skel"></div><div class="share-body"><div class="skel" style="height:16px;width:50%"></div>' +
+      '<div class="skel" style="height:34px"></div><div class="skel" style="height:30px;width:80%"></div></div></div>';
+  }
+
+  function fillShareCard(r) {
+    var box = $('#share-card');
+    if (!box) return;
+    shareRec = r;
+    var show = function (url) {
+      if (!box.isConnected || box.getAttribute('data-oid') !== r.orderId) return;
+      box.setAttribute('data-url', url);
+      box.innerHTML = '<button type="button" class="share-qr" data-share-zoom title="Perbesar QR">' + qrSvg(url) + '</button>' +
+        '<div class="share-body"><div class="share-title">' + icon('shield') + 'QR Cek Order</div>' +
+        '<p>Pindai atau bagikan untuk melihat status order ini secara langsung, tanpa login.</p>' +
+        '<div class="share-btns">' +
+          '<button type="button" class="btn btn-sm" data-share-send>' + icon('send') + 'Bagikan</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-share-copy>' + icon('link') + 'Salin link</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-share-png>' + icon('download') + 'Unduh kartu QR</button>' +
+        '</div></div>';
+    };
+    if (shareCache[r.orderId]) { show(shareCache[r.orderId]); return; }
+    authed('apiOrderShare', r.orderId).then(function (res) {
+      if (!res.ok) { if (box.isConnected) box.innerHTML = '<p class="share-err">' + icon('alert') + esc(res.message) + '</p>'; return; }
+      shareCache[r.orderId] = res.data.checkUrl;
+      show(res.data.checkUrl);
+    });
+  }
+
+  function shareOrderLink(r, url) {
+    var text = 'Cek order SPOG ' + r.fleet + ' (' + r.orderId + ')';
+    if (navigator.share) {
+      navigator.share({ title: 'Cek Order SPOG', text: text, url: url }).catch(function (e) {
+        if (!e || e.name !== 'AbortError') copyText(url).then(function () { toast('Link cek order disalin', 'link'); });
+      });
+      return;
+    }
+    copyText(url).then(function () { toast('Link cek order disalin', 'link'); }, function () { window.prompt('Salin link cek order:', url); });
+  }
+
+  // Kartu PNG 1080x1440 untuk dibagikan (WhatsApp, dll).
+  var STATUS_COLORS = { issued: '#0a8a72', process: '#4c78b4', wait: '#b0761a', cancel: '#c13a50' };
+
+  function wrapLines(ctx, text, maxW, maxLines) {
+    var words = String(text || '').split(/\s+/), lines = [], line = '';
+    words.forEach(function (w) {
+      var t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+    });
+    if (line) lines.push(line);
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+    return lines;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function svgImage(svg, size) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" '));
+    });
+  }
+
+  function makeShareCardPng(r, url) {
+    var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+    return fontsReady.then(function () { return svgImage(emblem(), 120); }).then(function (logo) {
+      var W = 1080, H = 1440, F = '"Inter", "Segoe UI", system-ui, sans-serif';
+      var c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      var x = c.getContext('2d');
+      var bg = x.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#0b2638'); bg.addColorStop(1, '#0d5a57');
+      x.fillStyle = bg; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#ffffff';
+      roundRect(x, 60, 60, W - 120, H - 120, 44); x.fill();
+
+      if (logo) x.drawImage(logo, 110, 110, 104, 104);
+      x.fillStyle = '#0b2638'; x.font = '800 40px ' + F; x.textBaseline = 'top';
+      x.fillText('CEK ORDER SPOG', 236, 120);
+      x.fillStyle = '#5b6b7f'; x.font = '500 25px ' + F;
+      x.fillText('Maritim Barito Perkasa · Terminal Section', 236, 174);
+
+      var group = statusGroup(r.status), col = STATUS_COLORS[group] || '#0a8a72', label = statusShort(r.status);
+      x.font = '700 28px ' + F;
+      var pw = x.measureText(label).width + 64;
+      x.fillStyle = col + '1f'; roundRect(x, 110, 262, pw, 56, 28); x.fill();
+      x.fillStyle = col; x.beginPath(); x.arc(138, 290, 8, 0, Math.PI * 2); x.fill();
+      x.fillText(label, 156, 276);
+
+      x.fillStyle = '#0b2638'; x.font = '800 60px ' + F;
+      var y = 350;
+      wrapLines(x, r.fleet, W - 220, 2).forEach(function (l) { x.fillText(l, 110, y); y += 70; });
+      x.fillStyle = '#334155'; x.font = '500 32px ' + F;
+      wrapLines(x, r.from + '  →  ' + r.to, W - 220, 2).forEach(function (l) { x.fillText(l, 110, y + 6); y += 42; });
+      x.fillStyle = '#5b6b7f'; x.font = '500 26px ' + F;
+      x.fillText('Plan movement ' + fmtDT(r.planMovement).replace(/<[^>]+>/g, '') + '  ·  Tug ' + (r.towingTug || '–'), 110, y + 18);
+
+      // QR (modul digambar langsung supaya tajam)
+      var q = window.qrcode(0, 'M'); q.addData(url); q.make();
+      var n = q.getModuleCount(), size = 560, cell = Math.floor(size / (n + 8)), qs = cell * (n + 8);
+      // QR di tengah ruang antara teks dan bawah kartu
+      var top = y + 80, bottom = H - 60 - 150;
+      var qx = Math.round((W - qs) / 2), qy = Math.round(Math.max(top, top + (bottom - top - qs) / 2));
+      x.fillStyle = '#f3f7f8'; roundRect(x, qx - 18, qy - 18, qs + 36, qs + 36, 28); x.fill();
+      x.fillStyle = '#ffffff'; x.fillRect(qx, qy, qs, qs);
+      x.fillStyle = '#0b2638';
+      for (var rr = 0; rr < n; rr++) for (var cc = 0; cc < n; cc++) if (q.isDark(rr, cc)) x.fillRect(qx + (cc + 4) * cell, qy + (rr + 4) * cell, cell, cell);
+
+      x.textAlign = 'center';
+      x.fillStyle = '#0b2638'; x.font = '700 30px ' + F;
+      x.fillText('Pindai untuk cek status terbaru', W / 2, qy + qs + 34);
+      x.fillStyle = '#5b6b7f'; x.font = '500 22px ' + F;
+      wrapLines(x, r.orderId, W - 240, 2).forEach(function (l, i) { x.fillText(l, W / 2, qy + qs + 84 + i * 30); });
+      x.textAlign = 'left';
+      return new Promise(function (resolve) { c.toBlob(function (b) { resolve(b); }, 'image/png'); });
+    });
+  }
+
+  function downloadBlob(blob, name) {
+    var href = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = href; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(href); }, 5000);
+  }
+
+  function shareCardName(r) {
+    return ('Cek Order ' + r.orderId).replace(/[\\/:*?"<>|]+/g, '-') + '.png';
+  }
+
+  // Tombol "Unduh kartu QR": selalu mengunduh PNG.
+  function downloadShareCard(r, url, btn) {
+    if (btn) btn.disabled = true;
+    makeShareCardPng(r, url).then(function (blob) {
+      if (btn) btn.disabled = false;
+      if (!blob) { toast('Gagal membuat gambar kartu.', 'alert'); return; }
+      downloadBlob(blob, shareCardName(r));
+      toast('Kartu QR diunduh', 'download');
+    });
+  }
+
+  // Tombol "Bagikan": kirim gambar kartu + link lewat menu bagikan perangkat
+  // (WhatsApp, dll). Jika berbagi file tidak didukung, bagikan link saja.
+  function shareOrderCard(r, url, btn) {
+    if (!navigator.share || !navigator.canShare || typeof File === 'undefined') { shareOrderLink(r, url); return; }
+    if (btn) btn.disabled = true;
+    makeShareCardPng(r, url).then(function (blob) {
+      if (btn) btn.disabled = false;
+      var file = blob ? new File([blob], shareCardName(r), { type: 'image/png' }) : null;
+      if (!file || !navigator.canShare({ files: [file] })) { shareOrderLink(r, url); return; }
+      navigator.share({ files: [file], title: 'Cek Order SPOG', text: 'Cek order SPOG ' + r.fleet + ' (' + r.orderId + '): ' + url })
+        .catch(function (e) { if (!e || e.name !== 'AbortError') shareOrderLink(r, url); });
+    });
+  }
+
+  function openQrZoom(r, url) {
+    var el = document.createElement('div');
+    el.className = 'qr-zoom';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="qr-zoom-card"><div class="qr-zoom-head"><b>' + esc(r.fleet) + '</b><span>' + esc(r.orderId) + '</span></div>' +
+      qrSvg(url) + '<p>Pindai untuk cek status order</p><button type="button" class="btn btn-secondary btn-block" data-qr-close>Tutup</button></div>';
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-qr-close]')) el.remove(); });
+    document.body.appendChild(el);
+  }
+
+  $('#drawer').addEventListener('click', function (e) {
+    var box = e.target.closest('#share-card');
+    if (!box) return;
+    var url = box.getAttribute('data-url');
+    var r = shareRec && shareRec.orderId === box.getAttribute('data-oid') ? shareRec : null;
+    if (!url || !r) return;
+    if (e.target.closest('[data-share-send]')) shareOrderCard(r, url, e.target.closest('[data-share-send]'));
+    else if (e.target.closest('[data-share-copy]')) copyText(url).then(function () { toast('Link cek order disalin', 'link'); }, function () { window.prompt('Salin link cek order:', url); });
+    else if (e.target.closest('[data-share-png]')) downloadShareCard(r, url, e.target.closest('[data-share-png]'));
+    else if (e.target.closest('[data-share-zoom]')) openQrZoom(r, url);
+  });
+
+  // --------------------------------------------------------------------------
+  // Halaman publik Cek Order: <situs>#cek=<tanda tangan>.<orderId>
+  // --------------------------------------------------------------------------
+  function parsePublicHash() {
     var v = parseVerifyHash();
-    if (v) showVerify(v);
+    if (v) return { kind: 'verify', v: v };
+    var m = /^#cek=([\w-]{22})\.(.+)$/.exec(location.hash || '');
+    if (!m) return null;
+    try { return { kind: 'cek', sig: m[1], orderId: decodeURIComponent(m[2]) }; } catch (e) { return null; }
+  }
+
+  function showPublic(p) {
+    if (p.kind === 'verify') showVerify(p.v);
+    else showCheckOrder(p);
+  }
+
+  var CHECK_ICONS = { issued: 'certificate', process: 'hourglass', wait: 'clock', cancel: 'ban' };
+
+  function showCheckOrder(p) {
+    hideBoot();
+    closeInvoicePreview();
+    if (!$('#spog-viewer').classList.contains('hidden')) closeSpogViewer();
+    $('#view-login').classList.add('hidden');
+    $('#view-app').classList.add('hidden');
+    $('#view-verify').classList.remove('hidden');
+    var card = $('#verify-card');
+    card.classList.add('wide');
+    var head = '<div class="verify-brand"><span class="emblem">' + emblem() + '</span><div><b>SPOG Order</b><small>Cek status order</small></div></div>';
+    card.innerHTML = head + '<div class="verify-loading"><div class="skel" style="height:84px"></div><div class="skel" style="height:70px"></div><div class="skel" style="height:180px"></div></div>';
+    call('apiCheckOrder', p.orderId, p.sig).then(function (res) {
+      var back = '<button type="button" class="btn btn-secondary btn-block" data-verify-exit>' + (state.user ? 'Kembali ke aplikasi' : 'Masuk ke aplikasi') + '</button>';
+      if (!res.ok) {
+        card.innerHTML = head +
+          '<div class="verify-status bad">' + icon('shieldX') + '<div><b>Tidak dapat diverifikasi</b><p>' + esc(res.message) + '</p></div></div>' +
+          '<p class="verify-note">Pastikan QR dipindai dari aplikasi atau dokumen SPOG Order yang asli.</p>' + back;
+        return;
+      }
+      var r = res.data.record, g = statusGroup(r.status), c = r.complete;
+      var sections = '';
+      if (c) {
+        sections += '<section class="chk-sec"><h3>' + icon('certificate') + 'SPOG</h3>' + kv([
+          ['Complete ID', c.completeId], ['Issued Date', fmtDT(c.issuedDate), true], ['Diunggah', fmtDT(c.timestamp), true],
+          ['Durasi', esc(c.duration || '–') + ' ' + kpiBadge(r), true], ['Remark', c.remark]
+        ]) + (c.hasFile ? '<button type="button" class="btn btn-block" data-chk-spog>' + icon('file') + 'Lihat scan SPOG</button>' : '') + '</section>';
+      }
+      if (r.cancel) {
+        sections += '<section class="chk-sec bad"><h3>' + icon('ban') + 'Pembatalan</h3>' + kv([
+          ['Cancel ID', r.cancel.cancelId], ['Waktu cancel', fmtDT(r.cancel.timestamp), true],
+          ['Alasan', r.cancel.remark || 'Tanpa alasan tercatat'],
+          ['Acc Agen', r.accCancel ? 'Sudah · ' + fmtDT(r.accCancel.timestamp) : 'Menunggu', true]
+        ]) + '</section>';
+      }
+      if (r.invoiceOrder || r.invoiceCancel) {
+        sections += '<section class="chk-sec"><h3>' + icon('invoice') + 'Invoice</h3>' + kv([
+          ['Invoice order', r.invoiceOrder ? r.invoiceOrder.invoiceNo : '–'],
+          ['Invoice cancel', r.invoiceCancel ? r.invoiceCancel.invoiceNo : '–']
+        ]) + '</section>';
+      }
+      card.innerHTML = head +
+        '<div class="chk-hero s-' + g + '"><span class="chk-hero-ic">' + icon(CHECK_ICONS[g] || 'clock') + '</span>' +
+          '<div><span class="chk-kicker">Status order</span><b>' + esc(statusShort(r.status)) + '</b><p>' + esc(r.status) + '</p>' + (c ? '' : kpiBadge(r)) + '</div></div>' +
+        '<div class="chk-title"><b>' + esc(r.fleet) + '</b><span>' + esc(r.from) + ' → ' + esc(r.to) + '</span><code>' + esc(r.orderId) + '</code></div>' +
+        journeyHtml(r) +
+        '<section class="chk-sec"><h3>' + icon('ship') + 'Order</h3>' + kv([
+          ['Fleet', r.fleet], ['From', r.from], ['To', r.to], ['Towing Tug', r.towingTug],
+          ['Plan Movement', fmtDT(r.planMovement), true], ['Dibuat', fmtDT(r.timestampOrder), true],
+          ['Accept Agen', r.accept ? fmtDT(r.accept.timestamp) : 'Belum', !!r.accept]
+        ]) + '</section>' +
+        sections +
+        '<p class="chk-foot">' + icon('shield') + 'Data langsung dari sistem SPOG Order · dicek ' + fmtDT(res.data.checkedAt) + '</p>' + back;
+      card.setAttribute('data-oid', r.orderId);
+      card.setAttribute('data-sig', p.sig);
+    });
+  }
+
+  $('#view-verify').addEventListener('click', function (e) {
+    if (!e.target.closest('[data-chk-spog]')) return;
+    var card = $('#verify-card');
+    openSpogViewer(card.getAttribute('data-oid'), card.getAttribute('data-sig'));
   });
 
   $$('#invoice-tabs .qbtn').forEach(function (b) {
@@ -2732,9 +3360,9 @@
     }
   }
 
-  // Link QR invoice (#verify=...) dibuka tanpa login; selain itu alur biasa.
-  var verifyReq = parseVerifyHash();
-  if (verifyReq) showVerify(verifyReq);
+  // Link QR publik (#verify=... invoice, #cek=... order) dibuka tanpa login; selain itu alur biasa.
+  var publicReq = parsePublicHash();
+  if (publicReq) showPublic(publicReq);
   else startSession();
 })();
 </script>

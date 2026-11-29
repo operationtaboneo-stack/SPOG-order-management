@@ -484,6 +484,31 @@
     </div>
   </div>
 
+  <!-- ===================== VIEWER SCAN SPOG ===================== -->
+  <div class="invp-wrap spog-wrap hidden" id="spog-viewer" role="dialog" aria-modal="true" aria-labelledby="spog-title">
+    <div class="invp-bar">
+      <button type="button" class="btn btn-secondary invp-back" data-spog-close aria-label="Tutup scan SPOG"><span data-icon="arrowLeft"></span><span class="invp-lbl">Kembali</span></button>
+      <div class="invp-head">
+        <div class="invp-kicker">Scan SPOG</div>
+        <div class="invp-title" id="spog-title">SPOG</div>
+      </div>
+      <div class="spog-zoom hidden" id="spog-zoom">
+        <button type="button" class="icon-btn" data-spog-zoom="-1" aria-label="Perkecil" data-icon="minus"></button>
+        <button type="button" class="spog-zoom-lbl" data-spog-zoom="0" id="spog-zoom-lbl" title="Pas lebar">100%</button>
+        <button type="button" class="icon-btn" data-spog-zoom="1" aria-label="Perbesar" data-icon="plus"></button>
+      </div>
+      <div class="invp-actions">
+        <button type="button" class="btn btn-secondary spog-share" data-spog-share title="Bagikan link cek order"><span data-icon="send"></span><span class="invp-lbl">Bagikan</span></button>
+        <button type="button" class="btn btn-secondary" data-spog-download title="Unduh PDF asli"><span data-icon="download"></span><span class="invp-lbl">Unduh PDF</span></button>
+        <a class="btn btn-secondary hidden" id="spog-drive" target="_blank" rel="noopener" title="Buka file di Google Drive"><span data-icon="external"></span><span class="invp-lbl">Drive</span></a>
+        <button type="button" class="btn" data-spog-print><span data-icon="printer"></span><span>Cetak</span></button>
+      </div>
+    </div>
+    <div class="invp-scroll" id="spog-scroll"><div class="spog-stack" id="spog-stack"></div></div>
+    <div class="spog-pageind hidden" id="spog-pageind"></div>
+  </div>
+  <div class="spog-print" id="spog-print" aria-hidden="true"></div>
+
   <!-- ===================== DIALOG CANCEL ===================== -->
   <div class="dialog-wrap hidden" id="cancel-dialog">
     <form class="dialog" id="form-quickcancel" role="dialog" aria-modal="true" aria-labelledby="qc-title" novalidate>

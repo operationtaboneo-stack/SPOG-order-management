@@ -1049,7 +1049,7 @@
   .ip-meta-item { padding: 11px 14px; border-right: 1px solid var(--ip-line); border-bottom: 1px solid var(--ip-line); min-width: 0; }
   .ip-meta-item:nth-child(3n) { border-right: 0; }
   .ip-meta-item:nth-last-child(-n+3) { border-bottom: 0; }
-  .ip-meta-item span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ip-mute); }
+  .ip-meta-item > span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ip-mute); }
   .ip-meta-item b { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--ip-ink); overflow-wrap: anywhere; }
 
   .ip-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ip-line); border-radius: 10px; overflow: hidden; }
@@ -1160,6 +1160,155 @@
     body.inv-printing .ip-table tr, body.inv-printing .ip-sign, body.inv-printing .ip-meta { break-inside: avoid; page-break-inside: avoid; }
     body.inv-printing .ip-table { border-radius: 0; }
     body.inv-printing .ip-table td, body.inv-printing .ip-table th { padding: 6px 8px; }
+  }
+
+  /* ======================= VIEWER SCAN SPOG ======================= */
+  .spog-wrap.is-public .spog-share { display: none; }
+  .spog-zoom { display: flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .spog-zoom .icon-btn { width: 32px; height: 32px; border: 0; background: transparent; }
+  .spog-zoom .icon-btn .ico { width: 16px; height: 16px; }
+  .spog-zoom-lbl {
+    min-width: 54px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+    font-size: 12px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  .spog-zoom-lbl:hover, .spog-zoom .icon-btn:hover { background: var(--surface); }
+  .spog-stack { display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: min-content; }
+  .spog-sheet { width: 100%; }
+  .spog-doc-head {
+    width: 100%; max-width: 880px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-2);
+  }
+  .spog-doc-head:empty { display: none; }
+  .spog-doc-head b { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text); }
+  .spog-doc-head .ico { width: 16px; height: 16px; color: var(--brand); }
+  .spog-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; max-width: 100%; }
+  .spog-page {
+    position: relative; flex: none; background: #fff; border-radius: 4px; overflow: hidden;
+    box-shadow: 0 1px 2px #0b1e2e1a, 0 14px 36px #0b1e2e26;
+    background-image: linear-gradient(100deg, #f1f4f6 30%, #f8fafb 50%, #f1f4f6 70%); background-size: 300% 100%;
+    animation: spog-shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes spog-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .spog-page.ready { animation: none; background: #fff; }
+  .spog-page canvas { display: block; width: 100%; height: 100%; }
+  .spog-pno {
+    position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 999px;
+    background: #0b2638cc; color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: .02em;
+  }
+  .spog-pageind {
+    position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 72;
+    padding: 7px 14px; border-radius: 999px; background: #0b2638e6; color: #fff; font-size: 12px; font-weight: 700;
+    box-shadow: 0 8px 24px #0b1e2e40; pointer-events: none; font-variant-numeric: tabular-nums;
+  }
+  .spog-status {
+    display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 40px 16px;
+    width: 100%; max-width: 880px; border: 1px dashed var(--border); border-radius: 14px; background: var(--surface); color: var(--text-2); font-size: 12.5px;
+  }
+  .spog-status > .ico { width: 30px; height: 30px; color: var(--wait); }
+  .spog-status b { color: var(--text); font-size: 14px; }
+  .spinner { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--brand-soft); border-top-color: var(--brand); animation: spin .8s linear infinite; }
+
+  /* Timeline & catatan di lembar SPOG (warna tetap, kertas putih) */
+  .ss-steps { list-style: none; display: flex; gap: 0; margin: 0 0 18px; padding: 0; counter-reset: s; }
+  .ss-steps li { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 0 4px; }
+  .ss-steps li::before { content: ''; position: absolute; top: 15px; left: -50%; right: 50%; height: 2px; background: var(--ip-line); }
+  .ss-steps li:first-child::before { display: none; }
+  .ss-steps li.done::before { background: var(--ip-accent); }
+  .ss-dot { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 2px solid var(--ip-line); color: #94a3b8; }
+  .ss-dot .ico { width: 15px; height: 15px; }
+  .ss-steps li.done .ss-dot { background: var(--ip-accent); border-color: var(--ip-accent); color: #fff; }
+  .ss-steps li.cancel .ss-dot { background: #c13a50; border-color: #c13a50; color: #fff; }
+  .ss-steps b { font-size: 11.5px; color: var(--ip-ink); }
+  .ss-steps small { font-size: 10.5px; color: var(--ip-mute); }
+  .ss-note { margin: 0 0 12px; padding: 11px 14px; border-radius: 10px; background: var(--ip-soft); border-left: 3px solid var(--ip-accent); font-size: 12px; color: var(--ip-ink); }
+  .ss-note span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ip-mute); margin-bottom: 3px; }
+  .ss-note.bad { background: #fdecef; border-left-color: #c13a50; }
+  .ss-note em { color: var(--ip-mute); font-style: normal; }
+  .spog-sheet .ip-no { font-size: 13.5px; }
+  .spog-sheet .ip-doc-text { max-width: 340px; }
+  .ss-kpi { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: #fdecef; color: #c13a50; font-size: 10px; font-weight: 700; }
+
+  /* ======================= KARTU QR CEK ORDER (drawer) ======================= */
+  .share-card {
+    display: flex; gap: 16px; align-items: center; margin: 14px 0; padding: 14px; border-radius: 16px;
+    border: 1px solid var(--brand-line); background: linear-gradient(135deg, var(--brand-soft), var(--surface) 70%);
+  }
+  .share-qr {
+    flex: none; width: 112px; height: 112px; padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: zoom-in;
+    transition: transform .3s var(--spring), box-shadow .2s;
+  }
+  .share-qr:hover { transform: scale(1.04); box-shadow: var(--shadow-sm); }
+  .share-qr svg { display: block; width: 100%; height: 100%; }
+  .share-qr.skel { cursor: default; border: 0; }
+  .share-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .share-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; color: var(--brand-ink); }
+  .share-title .ico { width: 16px; height: 16px; }
+  .share-body p { margin: 0; font-size: 11.5px; color: var(--text-2); }
+  .share-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .share-btns .btn .ico { width: 13px; height: 13px; }
+  .share-err { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--bad); }
+  .share-err .ico { width: 15px; height: 15px; }
+  .kv dd .doc-btns { flex-wrap: wrap; }
+
+  .qr-zoom { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: #0b1e2ecc; backdrop-filter: blur(6px); animation: invp-in .2s var(--ease) both; }
+  .qr-zoom-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; align-items: center; padding: 22px; border-radius: 22px; background: #fff; color: #13263a; text-align: center; }
+  .qr-zoom-card svg { width: min(340px, 78vw); height: auto; }
+  .qr-zoom-head b { display: block; font-size: 17px; }
+  .qr-zoom-head span { display: block; margin-top: 2px; font-size: 11.5px; color: #5b6b7f; overflow-wrap: anywhere; }
+  .qr-zoom-card p { margin: 0; font-size: 12.5px; color: #5b6b7f; }
+
+  /* ======================= HALAMAN PUBLIK CEK ORDER ======================= */
+  .verify-card.wide { max-width: 560px; }
+  .chk-hero { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: 16px; border: 1px solid; }
+  .chk-hero-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: #ffffff99; }
+  .chk-hero-ic .ico { width: 24px; height: 24px; }
+  .chk-kicker { display: block; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+  .chk-hero b { display: block; font-size: 20px; line-height: 1.2; margin-top: 2px; }
+  .chk-hero p { margin: 4px 0 0; font-size: 12px; opacity: .9; }
+  .chk-hero .kpi { margin-top: 8px; }
+  .chk-hero.s-issued { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+  .chk-hero.s-process { background: var(--proc-bg); border-color: var(--proc-line); color: var(--proc); }
+  .chk-hero.s-wait { background: var(--wait-bg); border-color: var(--wait-line); color: var(--wait); }
+  .chk-hero.s-cancel { background: #fdecef; border-color: #f3b8c3; color: #b42339; }
+  [data-theme="dark"] .chk-hero.s-cancel { background: #3a1820; border-color: #6b2a38; color: #f59aa9; }
+  .chk-title b { display: block; font-size: 18px; }
+  .chk-title span { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); }
+  .chk-title code { display: inline-block; margin-top: 8px; padding: 4px 8px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border-soft); font-size: 11.5px; overflow-wrap: anywhere; }
+  .chk-sec { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+  .chk-sec h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; }
+  .chk-sec h3 .ico { width: 16px; height: 16px; color: var(--brand); }
+  .chk-sec.bad h3 .ico { color: var(--bad); }
+  .chk-sec .kv { grid-template-columns: 130px minmax(0, 1fr); }
+  .chk-sec .btn { margin-top: 6px; }
+  .chk-foot { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: var(--text-2); }
+  .chk-foot .ico { width: 14px; height: 14px; color: var(--brand); flex: none; }
+
+  @media screen and (max-width: 680px) {
+    .spog-zoom { display: none !important; }
+    .ss-steps small { font-size: 9.5px; }
+    .share-card { flex-direction: column; align-items: stretch; text-align: left; }
+    .share-qr { align-self: center; width: 150px; height: 150px; }
+    .chk-sec .kv { grid-template-columns: 110px minmax(0, 1fr); }
+  }
+
+  /* ======================= CETAK SPOG ======================= */
+  .spog-print { display: none; }
+  @page spog { size: A4 portrait; margin: 10mm; }
+  @media print {
+    body.spog-printing > *:not(#spog-print) { display: none !important; }
+    body.spog-printing #spog-print { display: block !important; }
+    body.spog-printing .spog-print > .inv-paper {
+      page: spog; max-width: none; padding: 0; border-radius: 0; box-shadow: none; animation: none; font-size: 10.5px;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; break-after: page; page-break-after: always;
+    }
+    body.spog-printing .spog-print .ip-band { margin: 0 0 4px; height: 6px; border-radius: 3px; }
+    body.spog-printing .spog-print .ip-no { white-space: nowrap; font-size: 14px; }
+    body.spog-printing .spog-print-page {
+      page: spog; height: 277mm; display: flex; align-items: center; justify-content: center;
+      break-after: page; page-break-after: always; break-inside: avoid;
+    }
+    body.spog-printing .spog-print-page:last-child { break-after: auto; page-break-after: auto; }
+    body.spog-printing .spog-print-page img { max-width: 100%; max-height: 100%; object-fit: contain; }
   }
 
   @media (prefers-reduced-motion: reduce) {
