@@ -32,28 +32,106 @@
     del: function (k) { try { window.sessionStorage.removeItem(k); } catch (e) {} }
   };
 
-  // Memanggil fungsi server; mengembalikan Promise berisi respons {ok, data|code, message}.
-  function call(fn) {
-    var args = Array.prototype.slice.call(arguments, 1);
-    return new Promise(function (resolve) {
-      var runner = (window.google && google.script && google.script.run) ? google.script.run : window.SPOG_MOCK_RUN;
-      runner
-        .withSuccessHandler(function (res) {
-          if (res && !res.ok && res.code === 'UNAUTHENTICATED') {
-            toast(res.message, 'alert');
-            logoutLocal();
-          }
-          resolve(res || { ok: false, message: 'Respons kosong dari server.' });
-        })
-        .withFailureHandler(function (err) {
-          resolve({ ok: false, code: 'NETWORK', message: 'Gagal menghubungi server: ' + (err && err.message ? err.message : err) });
-        })[fn].apply(null, args);
+  // ==========================================================================
+  // TRANSPORT KE SERVER
+  // ==========================================================================
+  // Jalur dipilih otomatis saat dipanggil:
+  //  1. google.script.run : halaman dibuka dari URL /exec (tampilan lama / cadangan)
+  //  2. fetch ke API      : halaman dari GitHub Pages (window.SPOG_CONFIG.apiUrl,
+  //                         disuntikkan tools/build-pages.js dari pages.config.json)
+  //  3. SPOG_MOCK_RUN     : harness lokal (video/demo)
+  // Semua jalur menghasilkan Promise berisi {ok, data} | {ok:false, code, message}.
+  var CONFIG = window.SPOG_CONFIG || {};
+  var TIMEOUT_MS = 120 * 1000;
+  var LONG_TIMEOUT_MS = 6 * 60 * 1000; // upload PDF & generate invoice (batas eksekusi Apps Script 6 menit)
+  var LONG_FNS = { apiCompleteOrder: 1, apiEditComplete: 1, apiGenInvoice: 1 };
+
+  function gasRunner() {
+    return (window.google && google.script && google.script.run) ? google.script.run : null;
+  }
+
+  // POST {fn, args, token} ke /exec. Content-Type text/plain supaya tidak ada
+  // preflight CORS; Apps Script membalas lewat redirect 302 yang diikuti fetch.
+  function apiFetch(fn, args, token) {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, LONG_FNS[fn] ? LONG_TIMEOUT_MS : TIMEOUT_MS) : null;
+    return fetch(CONFIG.apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args, token: token || null }),
+      redirect: 'follow',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (resp) {
+      return resp.text().then(function (text) {
+        var res = null;
+        try { res = JSON.parse(text); } catch (e) { res = null; }
+        if (!res || typeof res !== 'object') {
+          return { ok: false, code: 'BAD_RESPONSE', message: 'Server tidak merespons dengan benar (HTTP ' + resp.status + '). Mungkin sedang deploy; coba lagi sebentar lagi.' };
+        }
+        return res;
+      });
+    }, function (err) {
+      if (err && err.name === 'AbortError') {
+        return { ok: false, code: 'TIMEOUT', message: 'Server terlalu lama merespons. Periksa koneksi lalu coba lagi.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, code: 'NETWORK', message: 'Tidak ada koneksi internet. Sambungkan perangkat lalu coba lagi.' };
+      }
+      return { ok: false, code: 'NETWORK', message: 'Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.' };
+    }).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res;
     });
   }
 
+  // Jalur lama: google.script.run (atau tiruannya). Token jadi argumen pertama.
+  function viaRunner(runner, fn, args, withToken, token) {
+    return new Promise(function (resolve) {
+      runner
+        .withSuccessHandler(function (res) { resolve(res); })
+        .withFailureHandler(function (err) {
+          resolve({ ok: false, code: 'NETWORK', message: 'Gagal menghubungi server: ' + (err && err.message ? err.message : err) });
+        })[fn].apply(null, withToken ? [token].concat(args) : args);
+    });
+  }
+
+  function send(fn, args, withToken, token) {
+    var runner = gasRunner();
+    var p;
+    if (runner) p = viaRunner(runner, fn, args, withToken, token);
+    else if (CONFIG.apiUrl) p = apiFetch(fn, args, withToken ? token : null);
+    else if (window.SPOG_MOCK_RUN) p = viaRunner(window.SPOG_MOCK_RUN, fn, args, withToken, token);
+    else p = Promise.resolve({ ok: false, code: 'CONFIG', message: 'Alamat API belum diatur (pages.config.json). Hubungi admin.' });
+    return p.then(function (res) {
+      if (res && !res.ok && res.code === 'UNAUTHENTICATED') {
+        toast(res.message, 'alert');
+        logoutLocal();
+      }
+      return res || { ok: false, message: 'Respons kosong dari server.' };
+    });
+  }
+
+  // Shim kecil: api.call(fn, ...args) memakai token sesi yang sedang aktif.
+  var api = {
+    call: function (fn) { return send(fn, Array.prototype.slice.call(arguments, 1), true, state.token); }
+  };
+  window.SPOG_API = api;
+
+  // Tanpa token (hanya apiLogin).
+  function call(fn) {
+    return send(fn, Array.prototype.slice.call(arguments, 1), false, null);
+  }
+
+  // Dengan token sesi aktif.
   function authed(fn) {
-    var args = Array.prototype.slice.call(arguments, 1);
-    return call.apply(null, [fn, state.token].concat(args));
+    return send(fn, Array.prototype.slice.call(arguments, 1), true, state.token);
+  }
+
+  // Dengan token tertentu (cek sesi tersimpan saat start, logout).
+  function authedWith(token, fn) {
+    return send(fn, Array.prototype.slice.call(arguments, 2), true, token);
   }
 
   // ==========================================================================
@@ -561,13 +639,20 @@
   $('#btn-sync').addEventListener('click', function () { lastRefresh = 0; refresh().then(function (changed) { toast(changed ? 'Data diperbarui' : 'Data sudah terbaru', 'refresh'); }); });
   document.addEventListener('visibilitychange', maybeAutoRefresh);
 
+  function hideBoot() {
+    var b = $('#boot');
+    if (b) b.classList.add('hidden');
+  }
+
   function showLogin() {
+    hideBoot();
     $('#view-app').classList.add('hidden');
     $('#view-login').classList.remove('hidden');
     $('#form-login [name=username]').focus();
   }
 
   function showApp() {
+    hideBoot();
     $('#view-login').classList.add('hidden');
     $('#view-app').classList.remove('hidden');
     $('#user-name').textContent = state.user.nama;
@@ -616,7 +701,7 @@
     e.preventDefault();
     var t = state.token;
     logoutLocal();
-    if (t) call('apiLogout', t);
+    if (t) authedWith(t, 'apiLogout');
   });
 
   // ==========================================================================
@@ -2379,7 +2464,7 @@
   var saved = store.get('spog_token');
   if (saved) {
     loading(true);
-    call('apiWhoAmI', saved).then(function (res) {
+    authedWith(saved, 'apiWhoAmI').then(function (res) {
       loading(false);
       if (res.ok) {
         state.token = saved;
