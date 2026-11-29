@@ -15,4 +15,6 @@ call clasp deploy -i %DEPLOYMENT_ID% --description "%DESC%"
 echo.
 echo URL Web App / webhook:
 echo https://script.google.com/macros/s/%DEPLOYMENT_ID%/exec
+echo Cek kesehatan API:
+echo https://script.google.com/macros/s/%DEPLOYMENT_ID%/exec?health=1
 pause
