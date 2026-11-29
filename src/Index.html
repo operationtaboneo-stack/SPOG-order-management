@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPOG Order</title>
+  <script>
+    // Tema dipasang sebelum halaman tampil agar tidak berkedip
+    (function () {
+      var t = null;
+      try { t = window.localStorage.getItem('spog_theme'); } catch (e) {}
+      if (t !== 'dark' && t !== 'light') {
+        t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+
+  <!-- ===================== LOGIN ===================== -->
+  <section id="view-login" class="login-bg hidden">
+    <div class="login-aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="login-grid" aria-hidden="true"></div>
+    <div class="login-waves" aria-hidden="true">
+      <svg viewBox="0 0 2880 140" preserveAspectRatio="none"><path class="w1" d="M0 70 Q180 30 360 70 T720 70 T1080 70 T1440 70 T1800 70 T2160 70 T2520 70 T2880 70 V140 H0Z"/></svg>
+      <svg viewBox="0 0 2880 140" preserveAspectRatio="none"><path class="w2" d="M0 95 Q120 62 240 95 T480 95 T720 95 T960 95 T1200 95 T1440 95 T1680 95 T1920 95 T2160 95 T2400 95 T2640 95 T2880 95 V140 H0Z"/></svg>
+    </div>
+    <button type="button" class="icon-btn theme-btn login-theme" data-theme-toggle aria-label="Ganti tema"></button>
+    <form id="form-login" class="login-card" autocomplete="on">
+      <div class="login-brand">
+        <span class="emblem emblem-lg" data-emblem></span>
+        <div class="wordmark">
+          <div class="wordmark-title">SPOG <span>Order</span></div>
+          <div class="wordmark-sub">Order &amp; Monitoring SPOG</div>
+        </div>
+      </div>
+      <p class="login-intro">Masuk untuk input order, upload SPOG, dan melihat invoice.</p>
+      <label class="field">Username
+        <span class="input-icon" data-icon="user"><input name="username" autocomplete="username" required autofocus placeholder="username"></span>
+      </label>
+      <label class="field">Password
+        <span class="input-icon" data-icon="key"><input name="password" type="password" autocomplete="current-password" required placeholder="••••••••"></span>
+      </label>
+      <div class="form-msg" data-msg></div>
+      <button type="submit" class="btn btn-block login-btn">Masuk</button>
+      <p class="login-hint">Maritim Barito Perkasa · Operation – Terminal Section</p>
+    </form>
+  </section>
+
+  <!-- ===================== APP ===================== -->
+  <div id="view-app" class="app hidden">
+
+    <nav class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="emblem" data-emblem></span>
+        <div class="wordmark">
+          <div class="wordmark-title">SPOG <span>Order</span></div>
+          <div class="wordmark-sub">Terminal Section</div>
+        </div>
+      </div>
+      <button type="button" class="sb-search" data-cmdk data-icon="search"><span>Cari order atau menu…</span><kbd>Ctrl K</kbd></button>
+      <div class="sidebar-nav">
+        <span class="nav-indicator" id="nav-indicator" aria-hidden="true"></span>
+        <div class="nav-section">Utama</div>
+        <a href="#" class="nav-item" data-view="dashboard" data-icon="dashboard">Dashboard</a>
+        <a href="#" class="nav-item" data-view="orders" data-icon="list">Data Order</a>
+        <a href="#" class="nav-item" data-view="rekap" data-icon="chart" data-roles="ADMIN,TERMINAL">Rekap</a>
+        <a href="#" class="nav-item" data-view="pengajuan" data-icon="calendar">Pengajuan</a>
+        <div class="nav-section">Transaksi</div>
+        <a href="#" class="nav-item" data-view="input" data-icon="plusSquare">Input Data</a>
+        <a href="#" class="nav-item" data-view="invoice" data-icon="invoice">Invoice</a>
+        <div class="nav-section" data-roles="ADMIN">Admin</div>
+        <a href="#" class="nav-item" data-view="users" data-icon="users" data-roles="ADMIN">Kelola User</a>
+      </div>
+      <div class="sidebar-footer">
+        <div class="sync-info">
+          <span class="sync-dot"></span>
+          <span id="sync-text">Memuat data…</span>
+          <button class="sync-btn" id="btn-sync" type="button" title="Muat ulang data" aria-label="Muat ulang data" data-icon="refresh"></button>
+        </div>
+        <div class="user-card">
+          <span class="avatar" id="user-avatar"></span>
+          <div class="user-meta">
+            <div class="user-name" id="user-name"></div>
+            <div class="user-role" id="user-role"></div>
+          </div>
+          <button type="button" class="icon-btn theme-btn" data-theme-toggle aria-label="Ganti tema"></button>
+        </div>
+        <a href="#" class="nav-item" data-view="account" data-icon="key">Akun</a>
+        <a href="#" class="nav-item" id="btn-logout" data-icon="logout">Keluar</a>
+      </div>
+    </nav>
+    <div class="overlay" id="sidebar-overlay"></div>
+
+    <div class="main-wrap">
+      <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+      <header class="mobile-bar">
+        <button class="icon-btn" id="menu-toggle" aria-label="Buka menu" data-icon="menu"></button>
+        <span class="emblem emblem-sm" data-emblem></span>
+        <div class="wordmark-title">SPOG <span>Order</span></div>
+        <button type="button" class="icon-btn" data-cmdk aria-label="Cari order atau menu" data-icon="search"></button>
+        <button type="button" class="icon-btn theme-btn" data-theme-toggle aria-label="Ganti tema"></button>
+      </header>
+
+      <main class="main">
+
+        <!-- ---------- DASHBOARD ---------- -->
+        <section class="view" id="view-dashboard">
+          <div class="page-header">
+            <div>
+              <h1>Dashboard</h1>
+              <p id="dash-sub">Ringkasan order SPOG</p>
+            </div>
+            <div class="header-actions range-actions">
+              <div class="range-chips" id="dash-presets" role="group" aria-label="Rentang cepat">
+                <button type="button" class="qbtn active" data-preset="today">Hari ini</button>
+                <button type="button" class="qbtn" data-preset="7d">7 hari</button>
+                <button type="button" class="qbtn" data-preset="month">Bulan ini</button>
+                <button type="button" class="qbtn" data-preset="lastmonth">Bulan lalu</button>
+              </div>
+              <div class="range-pick">
+                <label class="month-pick" data-icon="calendar"><input type="date" id="dash-from" aria-label="Dari tanggal"></label>
+                <span class="range-sep">–</span>
+                <label class="month-pick" data-icon="calendar"><input type="date" id="dash-to" aria-label="Sampai tanggal"></label>
+              </div>
+            </div>
+          </div>
+          <div class="container">
+            <div class="dash-stats" id="dash-stats"></div>
+            <div class="dash-layout">
+              <div class="dash-main">
+                <div class="card dash-open">
+                  <div class="card-title">
+                    <span data-icon="hourglass"></span><span id="dash-open-title">Belum selesai</span>
+                    <span class="card-count" id="dash-open-count"></span>
+                  </div>
+                  <div id="dash-open"></div>
+                </div>
+                <div class="card dash-orders">
+                  <div class="card-title">
+                    <span data-icon="ship"></span><span id="dash-orders-title">Order hari ini</span>
+                    <span class="card-count" id="dash-today-count"></span>
+                  </div>
+                  <div id="dash-today"></div>
+                </div>
+              </div>
+              <div class="dash-side">
+                <div class="card">
+                  <div class="card-title"><span data-icon="chart"></span>Komposisi status</div>
+                  <div id="dash-donut"></div>
+                </div>
+                <div class="card">
+                  <div class="card-title"><span data-icon="bolt"></span>Akses cepat</div>
+                  <div class="quick-actions">
+                    <button class="quick" data-go="input" data-tab="order" data-roles="ADMIN,TERMINAL"><span data-icon="filePlus"></span>Buat order</button>
+                    <button class="quick" data-go="input" data-tab="complete" data-roles="ADMIN,AGENT"><span data-icon="upload"></span>Upload SPOG</button>
+                    <button class="quick" data-go="input" data-tab="accOrder" data-roles="ADMIN,AGENT"><span data-icon="check"></span>Accept order</button>
+                    <button class="quick" data-go="invoice" data-roles="ADMIN,TERMINAL"><span data-icon="invoice"></span>Generate invoice</button>
+                    <button class="quick" data-go="orders"><span data-icon="list"></span>Lihat semua order</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- DATA ORDER ---------- -->
+        <section class="view hidden" id="view-orders">
+          <div class="page-header">
+            <div>
+              <h1>Data Order</h1>
+              <p>Riwayat order lengkap dengan file SPOG dan invoice</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-secondary" type="button" id="btn-export"><span data-icon="download"></span>Export CSV</button>
+            </div>
+          </div>
+          <div class="container">
+            <form class="card toolbar" id="form-orders">
+              <div class="chips" id="status-chips">
+                <button type="button" class="qbtn active" data-group="">Semua <b data-count=""></b></button>
+                <button type="button" class="qbtn" data-group="open" title="Belum Complete &amp; belum Cancel, lintas hari">Belum selesai <b data-count="open"></b></button>
+                <button type="button" class="qbtn" data-group="kpi" title="Selesai lebih dari 4 jam, atau belum selesai dan sudah lebih dari 4 jam">Lewat KPI <b data-count="kpi"></b></button>
+                <button type="button" class="qbtn" data-group="wait">Menunggu <b data-count="wait"></b></button>
+                <button type="button" class="qbtn" data-group="process">Diproses <b data-count="process"></b></button>
+                <button type="button" class="qbtn" data-group="issued">Issued <b data-count="issued"></b></button>
+                <button type="button" class="qbtn" data-group="cancel">Dibatalkan <b data-count="cancel"></b></button>
+                <button type="button" class="qbtn" data-group="deleted" data-roles="ADMIN" title="Order yang dihapus (bisa dipulihkan)">Dihapus <b data-count="deleted"></b></button>
+              </div>
+              <div class="toolbar-row">
+                <label class="field">Dari <input type="date" name="dari"></label>
+                <label class="field">Sampai <input type="date" name="sampai"></label>
+                <label class="field grow">Cari
+                  <span class="input-icon" data-icon="search"><input name="cari" placeholder="Order ID, fleet, lokasi, tug, no. invoice"></span>
+                </label>
+                <button class="btn" type="submit">Tampilkan</button>
+              </div>
+            </form>
+            <div class="table-card card flush">
+              <div class="table-head">
+                <span id="orders-summary" class="muted"></span>
+              </div>
+              <div class="table-wrap"><table class="table" id="orders-table"></table></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- REKAP ---------- -->
+        <section class="view hidden" id="view-rekap">
+          <div class="page-header">
+            <div>
+              <h1>Rekap</h1>
+              <p id="rekap-sub">Rekap visual untuk review dan evaluasi</p>
+            </div>
+            <div class="header-actions range-actions">
+              <div class="range-chips" id="rekap-presets" role="group" aria-label="Rentang rekap">
+                <button type="button" class="qbtn active" data-preset="month">Bulan ini</button>
+                <button type="button" class="qbtn" data-preset="lastmonth">Bulan lalu</button>
+                <button type="button" class="qbtn" data-preset="3m">3 bulan</button>
+              </div>
+              <div class="range-pick">
+                <label class="month-pick" data-icon="calendar"><input type="date" id="rekap-from" aria-label="Dari tanggal"></label>
+                <span class="range-sep">–</span>
+                <label class="month-pick" data-icon="calendar"><input type="date" id="rekap-to" aria-label="Sampai tanggal"></label>
+              </div>
+              <button class="btn btn-secondary" type="button" id="btn-print" data-icon="download">Cetak / PDF</button>
+            </div>
+          </div>
+          <div class="container" id="rekap-body">
+            <div class="print-head" id="rekap-print"></div>
+            <div class="dash-stats" id="rekap-stats"></div>
+            <div class="card"><div class="card-title"><span data-icon="chart"></span><span id="rk-trend-title">Tren order</span><span class="card-count" id="rk-trend-sub"></span></div><div id="rk-trend"></div></div>
+            <div class="rk-two">
+              <div class="card"><div class="card-title"><span data-icon="clock"></span>Durasi vs KPI 4 jam<span class="card-count" id="rk-dur-sub"></span></div><div id="rk-dur"></div></div>
+              <div class="card"><div class="card-title"><span data-icon="hourglass"></span>Sebaran durasi SPOG</div><div id="rk-hist"></div></div>
+            </div>
+            <div class="card"><div class="card-title"><span data-icon="calendar"></span>Kapan order dibuat<span class="card-count">jumlah order per jam dan hari</span></div><div id="rk-heat"></div></div>
+            <div class="card"><div class="card-title"><span data-icon="bolt"></span>Catatan untuk evaluasi</div><div id="rk-notes"></div></div>
+          </div>
+        </section>
+
+        <!-- ---------- PENGAJUAN ---------- -->
+        <section class="view hidden" id="view-pengajuan">
+          <div class="page-header">
+            <div>
+              <h1>Pengajuan SPOG</h1>
+              <p>Daftar order per tanggal (referensi Timestamp Order)</p>
+            </div>
+            <div class="header-actions">
+              <label class="month-pick" data-icon="calendar"><input type="date" id="pengajuan-date" aria-label="Tanggal"></label>
+            </div>
+          </div>
+          <div class="container">
+            <div class="card">
+              <div class="card-title"><span data-icon="calendar"></span><span id="pengajuan-title">Order</span><span class="card-count" id="pengajuan-count"></span></div>
+              <div id="pengajuan-result"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- INPUT ---------- -->
+        <section class="view hidden" id="view-input">
+          <div class="page-header">
+            <div>
+              <h1>Input Data</h1>
+              <p>Setiap input otomatis dikirim sebagai notifikasi ke grup Telegram</p>
+            </div>
+          </div>
+          <div class="container">
+            <div class="segmented" id="input-tabs">
+              <button class="qbtn" data-tab="order" data-roles="ADMIN,TERMINAL"><span data-icon="filePlus"></span>Order</button>
+              <button class="qbtn" data-tab="accOrder" data-roles="ADMIN,AGENT"><span data-icon="check"></span>Accept Order</button>
+              <button class="qbtn" data-tab="complete" data-roles="ADMIN,AGENT"><span data-icon="certificate"></span>Complete SPOG</button>
+              <button class="qbtn" data-tab="editComplete" data-roles="ADMIN,AGENT"><span data-icon="edit"></span>Edit Complete</button>
+              <button class="qbtn" data-tab="cancel" data-roles="ADMIN,TERMINAL"><span data-icon="ban"></span>Cancel</button>
+              <button class="qbtn" data-tab="accCancel" data-roles="ADMIN,AGENT"><span data-icon="checkCircle"></span>Accept Cancel</button>
+            </div>
+
+            <div class="input-layout">
+              <div>
+                <form class="card form hidden" data-form="order">
+                  <div class="form-head"><span class="form-icon" data-icon="filePlus"></span><div><h2>Order baru</h2><p>Buat order pergerakan kapal</p></div></div>
+                  <div class="grid2">
+                    <label class="field">Fleet <input name="fleet" required placeholder="TB Kalimantan"></label>
+                    <label class="field">Towing Tug <input name="towingTug" required placeholder="TB Mentari"></label>
+                    <label class="field">From <input name="from" required placeholder="Anchorage Area"></label>
+                    <label class="field">To <input name="to" required placeholder="Jetty B"></label>
+                    <label class="field">Plan Movement <input name="planMovement" type="datetime-local" required></label>
+                  </div>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn" type="submit"><span data-icon="send"></span>Simpan order</button></div>
+                </form>
+
+                <form class="card form hidden" data-form="accOrder">
+                  <div class="form-head"><span class="form-icon" data-icon="check"></span><div><h2>Accept order</h2><p>Status otomatis: YES</p></div></div>
+                  <label class="field">Order ID <input name="orderId" list="dl-accOrder" required placeholder="Pilih atau ketik Order ID"></label>
+                  <datalist id="dl-accOrder"></datalist>
+                  <div class="pick-hint" data-hint="accOrder"></div>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn" type="submit"><span data-icon="check"></span>Accept order</button></div>
+                </form>
+
+                <form class="card form hidden" data-form="complete">
+                  <div class="form-head"><span class="form-icon" data-icon="certificate"></span><div><h2>Complete &amp; upload SPOG</h2><p>Order status otomatis: ISSUED</p></div></div>
+                  <label class="field">Order ID <input name="orderId" list="dl-complete" required placeholder="Order yang sudah di-accept"></label>
+                  <datalist id="dl-complete"></datalist>
+                  <div class="pick-hint" data-hint="complete"></div>
+                  <label class="field">Issued Date <input name="issuedDate" type="datetime-local" required></label>
+                  <label class="dropzone">
+                    <input name="file" type="file" accept="application/pdf" required>
+                    <span class="dz-icon" data-icon="upload"></span>
+                    <span class="dz-text"><b>Pilih file SPOG (PDF)</b><small>Maksimal 10 MB</small></span>
+                  </label>
+                  <label class="field"><span>Remark <small>(opsional)</small></span> <textarea name="remark" rows="2" placeholder="Selesai tepat waktu"></textarea></label>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn" type="submit"><span data-icon="upload"></span>Simpan complete</button></div>
+                </form>
+
+                <form class="card form hidden" data-form="editComplete">
+                  <div class="form-head"><span class="form-icon" data-icon="edit"></span><div><h2>Edit data complete</h2><p>Kosongkan field yang tidak ingin diubah</p></div></div>
+                  <label class="field">Order ID <input name="orderId" list="dl-editComplete" required placeholder="Order yang sudah complete"></label>
+                  <datalist id="dl-editComplete"></datalist>
+                  <div class="pick-hint" data-hint="editComplete"></div>
+                  <label class="field">Issued Date baru <input name="issuedDate" type="datetime-local"></label>
+                  <label class="dropzone">
+                    <input name="file" type="file" accept="application/pdf">
+                    <span class="dz-icon" data-icon="upload"></span>
+                    <span class="dz-text"><b>Ganti file SPOG (opsional)</b><small>PDF, maksimal 10 MB</small></span>
+                  </label>
+                  <label class="field">Remark baru <textarea name="remark" rows="2"></textarea></label>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn" type="submit"><span data-icon="save"></span>Simpan perubahan</button></div>
+                </form>
+
+                <form class="card form hidden" data-form="cancel">
+                  <div class="form-head danger"><span class="form-icon" data-icon="ban"></span><div><h2>Cancel order</h2><p>Remark wajib diisi</p></div></div>
+                  <label class="field">Order ID <input name="orderId" list="dl-cancel" required placeholder="Pilih atau ketik Order ID"></label>
+                  <datalist id="dl-cancel"></datalist>
+                  <div class="pick-hint" data-hint="cancel"></div>
+                  <label class="field">Remark <textarea name="remark" rows="2" required placeholder="Alasan pembatalan"></textarea></label>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn btn-danger" type="submit"><span data-icon="ban"></span>Cancel order</button></div>
+                </form>
+
+                <form class="card form hidden" data-form="accCancel">
+                  <div class="form-head"><span class="form-icon" data-icon="checkCircle"></span><div><h2>Accept cancel order</h2><p>Status otomatis: YES</p></div></div>
+                  <label class="field">Cancel ID <input name="cancelId" list="dl-accCancel" required placeholder="Pilih atau ketik Cancel ID"></label>
+                  <datalist id="dl-accCancel"></datalist>
+                  <div class="pick-hint" data-hint="accCancel"></div>
+                  <div class="form-msg" data-msg></div>
+                  <div class="form-actions"><button class="btn" type="submit"><span data-icon="checkCircle"></span>Accept cancel</button></div>
+                </form>
+              </div>
+              <div id="input-result"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- INVOICE ---------- -->
+        <section class="view hidden" id="view-invoice">
+          <div class="page-header">
+            <div>
+              <h1>Invoice</h1>
+              <p>Invoice order dan cancel order dari Google Drive</p>
+            </div>
+          </div>
+          <div class="container">
+            <form class="card toolbar" id="form-geninv" data-roles="ADMIN,TERMINAL">
+              <div class="card-title"><span data-icon="invoice"></span>Generate invoice</div>
+              <div class="toolbar-row">
+                <label class="field">Jenis
+                  <select name="type"><option value="ORDER">Invoice Order</option><option value="CANCEL">Invoice Cancel</option></select>
+                </label>
+                <label class="field">Tanggal <input type="date" name="date" required></label>
+                <button class="btn" type="submit"><span data-icon="bolt"></span>Generate</button>
+              </div>
+              <div class="form-msg" data-msg></div>
+            </form>
+            <div class="segmented" id="invoice-tabs">
+              <button class="qbtn active" data-tab="ORDER">Invoice Order</button>
+              <button class="qbtn" data-tab="CANCEL">Invoice Cancel</button>
+            </div>
+            <div class="invoice-grid" id="invoice-list"></div>
+          </div>
+        </section>
+
+        <!-- ---------- USERS ---------- -->
+        <section class="view hidden" id="view-users">
+          <div class="page-header">
+            <div>
+              <h1>Kelola User</h1>
+              <p>Akun login web dan hak aksesnya</p>
+            </div>
+          </div>
+          <div class="container users-layout">
+            <form class="card form" id="form-user">
+              <div class="form-head"><span class="form-icon" data-icon="users"></span><div><h2 id="user-form-title">Tambah user</h2><p>Tanpa spasi; otomatis disimpan huruf kecil</p></div></div>
+              <label class="field">Username <input name="username" required pattern="[A-Za-z0-9._\-]{3,32}" title="3-32 karakter: huruf, angka, titik, garis bawah, atau strip (tanpa spasi)" placeholder="agen.katimun" autocapitalize="none"></label>
+              <label class="field">Nama <input name="nama" placeholder="Nama lengkap"></label>
+              <label class="field">Peran
+                <select name="role">
+                  <option value="TERMINAL">TERMINAL — Order, Cancel, Invoice</option>
+                  <option value="AGENT">AGENT — Accept, Complete, Accept Cancel</option>
+                  <option value="ADMIN">ADMIN — semua + kelola user</option>
+                </select>
+              </label>
+              <label class="field" data-newonly>Password awal <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter"></label>
+              <div class="form-msg" data-msg></div>
+              <div class="form-actions">
+                <button class="btn" type="submit"><span data-icon="save"></span>Simpan</button>
+                <button class="btn btn-secondary hidden" type="button" id="btn-user-cancel">Batal edit</button>
+              </div>
+            </form>
+            <div class="card flush">
+              <div class="table-wrap"><table class="table" id="users-table"></table></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- AKUN ---------- -->
+        <section class="view hidden" id="view-account">
+          <div class="page-header">
+            <div>
+              <h1>Akun</h1>
+              <p>Ganti password login web</p>
+            </div>
+          </div>
+          <div class="container">
+            <form class="card form narrow" id="form-password">
+              <div class="form-head"><span class="form-icon" data-icon="key"></span><div><h2>Ganti password</h2><p>Setelah diganti, Anda perlu login ulang</p></div></div>
+              <label class="field">Password lama <input name="oldPassword" type="password" required autocomplete="current-password"></label>
+              <label class="field">Password baru <input name="newPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+              <label class="field">Ulangi password baru <input name="newPassword2" type="password" required minlength="8" autocomplete="new-password"></label>
+              <div class="form-msg" data-msg></div>
+              <div class="form-actions"><button class="btn" type="submit"><span data-icon="save"></span>Simpan password</button></div>
+            </form>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================== DRAWER DETAIL ===================== -->
+  <div class="drawer-wrap hidden" id="drawer">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div class="drawer-head">
+        <div>
+          <div class="drawer-kicker">Detail order</div>
+          <h2 id="drawer-title"></h2>
+        </div>
+        <button class="icon-btn" data-close aria-label="Tutup" data-icon="x"></button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- ===================== DIALOG CANCEL ===================== -->
+  <div class="dialog-wrap hidden" id="cancel-dialog">
+    <form class="dialog" id="form-quickcancel" role="dialog" aria-modal="true" aria-labelledby="qc-title" novalidate>
+      <div class="form-head danger">
+        <span class="form-icon" data-icon="ban"></span>
+        <div><h2 id="qc-title">Cancel order</h2><p>Pembatalan dikirim sebagai notifikasi ke grup Telegram</p></div>
+      </div>
+      <div class="qc-summary" id="qc-summary"></div>
+      <div class="qc-warn hidden" id="qc-warn"></div>
+      <label class="field">Remark <small>(wajib)</small>
+        <textarea name="remark" rows="3" placeholder="Alasan pembatalan"></textarea>
+      </label>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn btn-danger" type="submit"><span data-icon="ban"></span>Cancel order</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== DIALOG ACCEPT ORDER ===================== -->
+  <div class="dialog-wrap hidden" id="accept-dialog">
+    <form class="dialog" id="form-quickaccept" role="dialog" aria-modal="true" aria-labelledby="qa-title" novalidate>
+      <div class="form-head">
+        <span class="form-icon" data-icon="check"></span>
+        <div><h2 id="qa-title">Accept order</h2><p>Dikirim sebagai notifikasi ke grup Telegram</p></div>
+      </div>
+      <div class="qc-summary" id="qa-summary"></div>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn" type="submit"><span data-icon="check"></span>Accept order</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== DIALOG COMPLETE (UPLOAD SPOG) ===================== -->
+  <div class="dialog-wrap hidden" id="complete-dialog">
+    <form class="dialog" id="form-quickcomplete" role="dialog" aria-modal="true" aria-labelledby="qk-title" novalidate>
+      <div class="form-head">
+        <span class="form-icon" data-icon="certificate"></span>
+        <div><h2 id="qk-title">Complete &amp; upload SPOG</h2><p>Status order otomatis: ISSUED</p></div>
+      </div>
+      <div class="qc-summary" id="qk-summary"></div>
+      <label class="field">Issued Date <input name="issuedDate" type="datetime-local"></label>
+      <label class="dropzone">
+        <input name="file" type="file" accept="application/pdf">
+        <span class="dz-icon" data-icon="upload"></span>
+        <span class="dz-text"><b>Pilih file SPOG (PDF)</b><small>Maksimal 10 MB</small></span>
+      </label>
+      <label class="field"><span>Remark <small>(opsional)</small></span> <textarea name="remark" rows="2" placeholder="Selesai tepat waktu"></textarea></label>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn" type="submit"><span data-icon="upload"></span>Simpan complete</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== DIALOG EDIT ORDER ===================== -->
+  <div class="dialog-wrap hidden" id="edit-dialog">
+    <form class="dialog" id="form-quickedit" role="dialog" aria-modal="true" aria-labelledby="qe-title" novalidate>
+      <div class="form-head">
+        <span class="form-icon" data-icon="edit"></span>
+        <div><h2 id="qe-title">Edit order</h2><p id="qe-id"></p></div>
+      </div>
+      <div class="grid2">
+        <label class="field">Fleet <input name="fleet"></label>
+        <label class="field">Towing Tug <input name="towingTug"></label>
+        <label class="field">From <input name="from"></label>
+        <label class="field">To <input name="to"></label>
+        <label class="field">Plan Movement <input name="planMovement" type="datetime-local"></label>
+      </div>
+      <div class="qc-warn">Order ID tidak berubah. Perubahan dikirim ke grup Telegram (sebelum → sesudah).</div>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn" type="submit"><span data-icon="save"></span>Simpan perubahan</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== DIALOG HAPUS ORDER (ADMIN) ===================== -->
+  <div class="dialog-wrap hidden" id="delete-dialog">
+    <form class="dialog" id="form-quickdelete" role="dialog" aria-modal="true" aria-labelledby="qd-title" novalidate>
+      <div class="form-head danger">
+        <span class="form-icon" data-icon="trash"></span>
+        <div><h2 id="qd-title">Hapus order</h2><p>Order disembunyikan dari semua tampilan</p></div>
+      </div>
+      <div class="qc-summary" id="qd-summary"></div>
+      <div class="qc-warn">Hanya Admin yang dapat memulihkan order ini (menu Data Order → Dihapus).</div>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn btn-danger" type="submit"><span data-icon="trash"></span>Hapus order</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ===================== PALET PERINTAH (Ctrl+K) ===================== -->
+  <div class="cmdk-wrap hidden" id="cmdk">
+    <div class="cmdk" role="dialog" aria-modal="true" aria-label="Cari order atau menu">
+      <label class="cmdk-input" data-icon="search">
+        <input id="cmdk-q" type="text" autocomplete="off" spellcheck="false" placeholder="Cari order, fleet, rute, atau menu…" role="combobox" aria-controls="cmdk-list" aria-expanded="true">
+        <kbd>Esc</kbd>
+      </label>
+      <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span><span><kbd>Esc</kbd> tutup</span></div>
+    </div>
+  </div>
+
+  <div class="chart-tip hidden" id="chart-tip" role="tooltip"></div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <div class="busy hidden" id="loading"><span class="busy-bar"></span></div>
+
+  <?!= include('Scripts'); ?>
+</body>
+</html>

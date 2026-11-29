@@ -1,0 +1,14 @@
+# Hasil build GitHub Pages
+_site/
+
+# Dependensi / sementara
+node_modules/
+*.zip
+*.log
+
+# Alat video lokal (berisi data SPOG nyata) - tidak dipublikasikan
+video/
+
+# Setelan lokal Claude Code / clasp
+.claude/settings.local.json
+.clasprc.json
