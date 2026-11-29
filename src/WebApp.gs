@@ -542,3 +542,120 @@ function apiSetUserActive(token, username, active) {
     return setUserActiveData(username, active);
   });
 }
+
+// ----------------------------------------------------------------------------
+// Preview invoice + verifikasi QR
+// ----------------------------------------------------------------------------
+// Alamat publik frontend (GitHub Pages). QR invoice berisi link verifikasi ke
+// alamat ini: PUBLIC_SITE_URL#verify=<TYPE>.<invoiceNo>.<tanda tangan>
+const PUBLIC_SITE_URL = 'https://operationtaboneo-stack.github.io/SPOG-order-management/';
+const INVOICE_SECRET_PROP = 'INVOICE_QR_SECRET';
+const INVOICE_MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+
+function normInvoiceType(type) {
+  return type === 'ORDER' || type === 'CANCEL' ? type : null;
+}
+
+// Kunci rahasia HMAC disimpan di Script Properties (tidak pernah di kode).
+// Dibuat acak sekali saat pertama dipakai.
+function invoiceSecret() {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty(INVOICE_SECRET_PROP);
+  if (secret) return secret;
+  return withScriptLock(function() {
+    var again = props.getProperty(INVOICE_SECRET_PROP);
+    if (again) return again;
+    var fresh = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty(INVOICE_SECRET_PROP, fresh);
+    return fresh;
+  });
+}
+
+function invoiceSig(type, invoiceNo) {
+  var bytes = Utilities.computeHmacSha256Signature(type + '|' + invoiceNo, invoiceSecret());
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '').substring(0, 22);
+}
+
+function sameText(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function invoiceVerifyUrl(type, invoiceNo) {
+  return PUBLIC_SITE_URL + '#verify=' + type + '.' + encodeURIComponent(invoiceNo) + '.' + invoiceSig(type, invoiceNo);
+}
+
+// Tanggal permintaan (Req Date) diambil dari nomor invoice: Inv-Order-29/Nov/2026-001
+function invoiceReqDate(invoiceNo) {
+  var m = /(\d{1,2})\/([A-Za-z]{3})\/(\d{4})/.exec(String(invoiceNo));
+  if (!m || INVOICE_MONTHS[m[2]] === undefined) return null;
+  return new Date(parseInt(m[3], 10), INVOICE_MONTHS[m[2]], parseInt(m[1], 10));
+}
+
+// Isi invoice dibaca dari sheet InvoiceOrder / InvoiceCancel (urutan baris = urutan di file).
+function readInvoiceDetail(type, invoiceNo) {
+  var isCancel = type === 'CANCEL';
+  var rows = readRows(isCancel ? SHEET_INVOICE_CANCEL : SHEET_INVOICE_ORDER);
+  var noCol = isCancel ? 10 : 7, tsCol = isCancel ? 11 : 8, fileCol = isCancel ? 12 : 9;
+  var key = String(invoiceNo);
+  var items = [], createdAt = null, file = '';
+
+  rows.forEach(function(r) {
+    if (String(r[noCol]) !== key) return;
+    if (!createdAt) { createdAt = r[tsCol]; file = r[fileCol]; }
+    var item = { orderId: r[0], planMovement: r[6], fleet: r[2], from: r[3], to: r[4], towingTug: r[5] };
+    if (isCancel) { item.cancelId = r[7]; item.timestampCancel = r[8]; item.remark = r[9]; }
+    items.push(item);
+  });
+  if (!items.length) return null;
+
+  return {
+    type: type,
+    invoiceNo: key,
+    reqDate: invoiceReqDate(key),
+    createdAt: createdAt,
+    file: file,
+    to: INVOICE_TO,
+    orderBy: INVOICE_ORDER_BY,
+    jabatan: INVOICE_JABATAN,
+    rows: items
+  };
+}
+
+function apiInvoiceDetail(token, type, invoiceNo) {
+  return apiCall(token, ROLES_ALL, function() {
+    var t = normInvoiceType(type);
+    if (!t) return svcFail('INVALID_TYPE', 'Jenis invoice tidak valid.');
+    var d = readInvoiceDetail(t, cleanText(invoiceNo));
+    if (!d) return svcFail('NOT_FOUND', 'Invoice ' + cleanText(invoiceNo) + ' tidak ditemukan.');
+    d.verifyUrl = invoiceVerifyUrl(t, d.invoiceNo);
+    return svcOk(d);
+  });
+}
+
+// Publik (tanpa login): hanya untuk QR. Data yang dibuka sengaja dibatasi.
+function apiVerifyInvoice(type, invoiceNo, sig) {
+  try {
+    var t = normInvoiceType(type);
+    var no = cleanText(invoiceNo);
+    if (!t || !no || !sig || !sameText(invoiceSig(t, no), sig)) {
+      return svcFail('INVALID_SIGNATURE', 'Kode verifikasi tidak valid. Invoice ini tidak bisa dipastikan keasliannya.');
+    }
+    var d = readInvoiceDetail(t, no);
+    if (!d) return svcFail('NOT_FOUND', 'Invoice tidak ditemukan di sistem.');
+    return toClient(svcOk({
+      type: t,
+      invoiceNo: d.invoiceNo,
+      reqDate: d.reqDate,
+      createdAt: d.createdAt,
+      count: d.rows.length,
+      orderIds: d.rows.map(function(r) { return r.orderId; })
+    }));
+  } catch (e) {
+    Logger.log('ERROR apiVerifyInvoice: ' + e.toString());
+    return { ok: false, code: 'ERROR', message: 'Terjadi error di server saat verifikasi.' };
+  }
+}

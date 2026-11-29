@@ -35,6 +35,9 @@ const API_WHITELIST = {
   apiDeleteOrder: { token: true },
   apiRestoreOrder: { token: true },
   apiGenInvoice: { token: true },
+  apiInvoiceDetail: { token: true },
+  // Publik: verifikasi QR invoice (tanpa login, data terbatas)
+  apiVerifyInvoice: { token: false },
   // Manajemen user (ADMIN)
   apiSaveUser: { token: true },
   apiResetPassword: { token: true },
@@ -60,6 +63,8 @@ function apiFunctions() {
     apiDeleteOrder: apiDeleteOrder,
     apiRestoreOrder: apiRestoreOrder,
     apiGenInvoice: apiGenInvoice,
+    apiInvoiceDetail: apiInvoiceDetail,
+    apiVerifyInvoice: apiVerifyInvoice,
     apiSaveUser: apiSaveUser,
     apiResetPassword: apiResetPassword,
     apiSetUserActive: apiSetUserActive
