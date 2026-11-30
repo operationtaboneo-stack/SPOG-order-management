@@ -178,6 +178,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     arrowRight: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+    chevronRight: '<path d="m9.5 6 6 6-6 6"/>',
     arrowLeft: '<path d="M19 12H5m5-5-5 5 5 5"/>',
     minus: '<path d="M5 12h14"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -1842,24 +1843,142 @@
     renderInvoices();
   }
 
+  // ---- Helper register invoice ----
+  var INV_MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  var invOpen = {};       // 'TYPE|no' -> true bila baris detail terbuka
+  var invQuery = '';
+
+  // Periode layanan diambil dari nomor invoice (…-30/Nov/2026-001), cadangan: waktu dibuat.
+  function invPeriod(inv) {
+    var m = /(\d{1,2})\/([A-Za-z]{3})\/(\d{4})/.exec(String(inv.invoiceNo || ''));
+    var d, mo, y;
+    if (m && INV_MON[m[2]] !== undefined) { d = parseInt(m[1], 10); mo = INV_MON[m[2]]; y = parseInt(m[3], 10); }
+    else if (isDT(inv.timestamp)) { d = parseInt(inv.timestamp.substr(8, 2), 10); mo = parseInt(inv.timestamp.substr(5, 2), 10) - 1; y = parseInt(inv.timestamp.substr(0, 4), 10); }
+    else return { key: '0000-00', label: '–', monthLabel: 'Tanpa periode' };
+    return { key: y + '-' + pad(mo + 1), label: pad(d) + ' ' + MONTHS[mo] + ' ' + y, monthLabel: MONTHS_LONG[mo] + ' ' + y };
+  }
+
+  // 'Order-FTU 3503-30-11-2026-14-00-1092' -> { fleet: 'FTU 3503', time: '14:00', seq: '1092' }
+  function orderParts(id) {
+    var s = String(id || '');
+    var m = /^(?:[A-Za-z]+-)*?Order-(.+?)-(\d{2})-(\d{2})-(\d{4})-(\d{2})-(\d{2})-(\d+)$/.exec(s);
+    if (!m) return { fleet: '', time: '', date: '', seq: '' };
+    return { fleet: m[1], time: m[5] + ':' + m[6], date: m[2] + ' ' + MONTHS[parseInt(m[3], 10) - 1], seq: m[7] };
+  }
+
+  // Fleet unik, terbanyak dulu
+  function invFleets(ids) {
+    var n = {}, order = [];
+    ids.forEach(function (id) {
+      var f = orderParts(id).fleet;
+      if (!f) return;
+      if (!n[f]) { n[f] = 0; order.push(f); }
+      n[f]++;
+    });
+    return order.sort(function (a, b) { return n[b] - n[a]; }).map(function (f) { return { name: f, n: n[f] }; });
+  }
+
+  function invMatches(inv, q) {
+    if (!q) return true;
+    if (String(inv.invoiceNo).toLowerCase().indexOf(q) >= 0) return true;
+    return inv.orderIds.some(function (id) { return String(id).toLowerCase().indexOf(q) >= 0; });
+  }
+
+  function renderInvStats(list, isCancel) {
+    var box = $('#inv-stats');
+    // "Bulan ini" = bulan periode invoice terbaru (invoice tanggal 30 dibuat tanggal 1 bulan berikutnya).
+    var last = list[0], unit = isCancel ? 'cancel order' : 'order';
+    var lastPer = last ? invPeriod(last) : null;
+    var orders = 0, monInv = 0, monOrd = 0;
+    list.forEach(function (inv) {
+      orders += inv.count;
+      if (lastPer && invPeriod(inv).key === lastPer.key) { monInv++; monOrd += inv.count; }
+    });
+    var k = isCancel ? 'invc-' : 'invo-';
+    box.innerHTML =
+      statCard('info', 'Total invoice', list.length, isCancel ? 'Invoice cancel order' : 'Invoice order', 'invoice', false, k + 'tot') +
+      statCard('success', isCancel ? 'Cancel ditagihkan' : 'Order ditagihkan', orders, list.length ? 'Rata-rata ' + (Math.round(orders / list.length * 10) / 10) + ' ' + unit + ' / invoice' : '–', 'checkCircle', false, k + 'ord') +
+      statCard('amber', 'Periode ' + (lastPer ? lastPer.monthLabel : 'bulan ini'), monInv, 'invoice · ' + monOrd + ' ' + unit, 'calendar', false, k + 'mon') +
+      statCard(isCancel ? 'danger' : 'featured', 'Invoice terakhir', lastPer ? lastPer.label : '–', last ? 'Dibuat ' + fmtDT(last.timestamp) : 'Belum ada invoice', isCancel ? 'clock' : '', true);
+    animateCounts(box);
+  }
+
+  function invRowHtml(inv, type) {
+    var key = type + '|' + inv.invoiceNo, open = !!invOpen[key], per = invPeriod(inv);
+    var fleets = invFleets(inv.orderIds);
+    var chips = fleets.slice(0, 2).map(function (f) {
+      return '<span class="inv-fleet">' + esc(f.name) + (f.n > 1 ? '<i>×' + f.n + '</i>' : '') + '</span>';
+    }).join('') + (fleets.length > 2 ? '<span class="inv-fleet more">+' + (fleets.length - 2) + '</span>' : '');
+    var row = '<tr class="inv-row clickable' + (open ? ' open' : '') + '" data-inv-key="' + esc(key) + '" tabindex="0" aria-expanded="' + open + '">' +
+      '<td class="inv-c-no"><div class="inv-no"><span class="inv-chev">' + icon('chevronRight') + '</span>' +
+        '<span class="inv-doc">' + icon('invoice') + '</span><span class="inv-no-t">' + esc(inv.invoiceNo) + '</span></div></td>' +
+      '<td class="inv-c-per nowrap"><span class="inv-lbl">Periode</span>' + esc(per.label) + '</td>' +
+      '<td class="inv-c-dt nowrap"><span class="inv-lbl">Dibuat</span>' + fmtDT(inv.timestamp) + '</td>' +
+      '<td class="inv-c-fleet"><div class="inv-fleets">' + (chips || '<span class="muted">–</span>') + '</div></td>' +
+      '<td class="inv-c-n"><span class="inv-n">' + inv.count + '</span><span class="inv-n-u"> order</span></td>' +
+      '<td class="inv-c-act">' + invBtn(type, inv.invoiceNo, 'Pratinjau', 'eye') + '</td></tr>';
+    if (!open) return row;
+    var items = inv.orderIds.map(function (id, i) {
+      var p = orderParts(id);
+      return '<li><span class="inv-i">' + (i + 1) + '</span><div class="inv-o">' +
+        '<div class="inv-o-top"><b>' + esc(p.fleet || 'Order') + '</b>' + (p.time ? '<span>' + esc(p.date) + ' · ' + esc(p.time) + '</span>' : '') + '</div>' +
+        '<div class="inv-o-id">' + esc(id) + '</div></div></li>';
+    }).join('');
+    return row + '<tr class="inv-detail"><td colspan="6"><ol class="inv-olist">' + items + '</ol></td></tr>';
+  }
+
   function renderInvoices() {
-    $$('#invoice-tabs .qbtn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === state.invoiceType); });
+    var type = state.invoiceType, isCancel = type === 'CANCEL';
+    $$('#invoice-tabs .qbtn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === type); });
     var box = $('#invoice-list');
+    box.classList.toggle('is-cancel', isCancel);
     if (!data.range) {
-      box.innerHTML = '<div class="skel skel-card"></div><div class="skel skel-card"></div><div class="skel skel-card"></div>';
+      $('#inv-stats').innerHTML = '<div class="skel stat-card"></div><div class="skel stat-card"></div><div class="skel stat-card"></div><div class="skel stat-card"></div>';
+      box.innerHTML = '<div class="inv-skel"><div class="skel skel-line"></div><div class="skel skel-line"></div><div class="skel skel-line"></div><div class="skel skel-line"></div><div class="skel skel-line"></div></div>';
       return;
     }
-    (function (list) {
-      var isCancel = state.invoiceType === 'CANCEL';
-      box.innerHTML = list.map(function (inv) {
-        return '<div class="card inv-card">' +
-          '<div class="inv-top"><span class="inv-icon' + (isCancel ? ' cancel' : '') + '">' + icon('invoice') + '</span>' +
-          '<div style="min-width:0"><div class="inv-no">' + esc(inv.invoiceNo) + '</div><div class="inv-date">Dibuat ' + fmtDT(inv.timestamp) + '</div></div></div>' +
-          '<div class="inv-orders">' + inv.orderIds.map(esc).join('<br>') + '</div>' +
-          '<div class="inv-foot"><span class="pill role">' + inv.count + ' order</span>' + invBtn(state.invoiceType, inv.invoiceNo, 'Pratinjau', 'eye') + '</div>' +
-          '</div>';
-      }).join('') || '<div class="card" style="grid-column:1/-1">' + emptyState('Belum ada invoice', 'Invoice dibuat otomatis setiap hari, atau generate manual di atas.', 'invoice') + '</div>';
-    })(data.invoices[state.invoiceType] || []);
+    ['ORDER', 'CANCEL'].forEach(function (t) {
+      var b = $('[data-inv-count="' + t + '"]');
+      if (b) b.textContent = (data.invoices[t] || []).length || '';
+    });
+    var all = data.invoices[type] || [];
+    renderInvStats(all, isCancel);
+
+    if (!all.length) {
+      box.innerHTML = emptyState('Belum ada invoice', 'Invoice dibuat otomatis setiap hari, atau generate manual di atas.', 'invoice');
+      return;
+    }
+    var q = invQuery.trim().toLowerCase();
+    var list = all.filter(function (inv) { return invMatches(inv, q); });
+    if (!list.length) {
+      box.innerHTML = emptyState('Tidak ada invoice yang cocok', 'Tidak ada invoice untuk pencarian "' + invQuery.trim() + '".', 'search');
+      return;
+    }
+
+    // Kelompokkan per bulan periode (list sudah urut terbaru dulu)
+    var groups = [], byKey = {};
+    list.forEach(function (inv) {
+      var p = invPeriod(inv);
+      if (!byKey[p.key]) { byKey[p.key] = { label: p.monthLabel, items: [], orders: 0 }; groups.push(byKey[p.key]); }
+      byKey[p.key].items.push(inv);
+      byKey[p.key].orders += inv.count;
+    });
+
+    box.innerHTML = '<table class="table inv-table"><thead><tr>' +
+      '<th>No. invoice</th><th>Periode</th><th>Dibuat</th><th>Fleet</th><th class="num">Jumlah</th><th class="act"><span class="sr-only">Aksi</span></th>' +
+      '</tr></thead>' + groups.map(function (g) {
+        return '<tbody><tr class="inv-month"><td colspan="6"><b>' + esc(g.label) + '</b><span>' + g.items.length + ' invoice · ' + g.orders + (isCancel ? ' cancel order' : ' order') + '</span></td></tr>' +
+          g.items.map(function (inv) { return invRowHtml(inv, type); }).join('') + '</tbody>';
+      }).join('') + '</table>' +
+      (q ? '<div class="inv-foot-note">' + list.length + ' dari ' + all.length + ' invoice cocok</div>' : '');
+  }
+
+  function toggleInvRow(row) {
+    var key = row.getAttribute('data-inv-key');
+    if (invOpen[key]) delete invOpen[key]; else invOpen[key] = true;
+    renderInvoices();
+    var again = $('#invoice-list tr[data-inv-key="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"]');
+    if (again) again.focus({ preventScroll: true });
   }
 
   // ==========================================================================
@@ -2708,6 +2827,29 @@
 
   $$('#invoice-tabs .qbtn').forEach(function (b) {
     b.addEventListener('click', function () { state.invoiceType = b.getAttribute('data-tab'); renderInvoices(); });
+  });
+
+  (function () {
+    var t = null;
+    $('#inv-search').addEventListener('input', function (e) {
+      clearTimeout(t);
+      var v = e.target.value;
+      t = setTimeout(function () { invQuery = v; renderInvoices(); }, 150);
+    });
+  })();
+
+  // Klik / Enter pada baris invoice membuka daftar order (tombol Pratinjau tidak ikut).
+  $('#invoice-list').addEventListener('click', function (e) {
+    if (e.target.closest('button, a')) return;
+    var row = e.target.closest('tr.inv-row');
+    if (row) toggleInvRow(row);
+  });
+  $('#invoice-list').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var row = e.target.closest('tr.inv-row');
+    if (!row || e.target !== row) return;
+    e.preventDefault();
+    toggleInvRow(row);
   });
 
   $('#form-geninv').addEventListener('submit', function (e) {

@@ -386,11 +386,19 @@
               </div>
               <div class="form-msg" data-msg></div>
             </form>
-            <div class="segmented" id="invoice-tabs">
-              <button class="qbtn active" data-tab="ORDER">Invoice Order</button>
-              <button class="qbtn" data-tab="CANCEL">Invoice Cancel</button>
+            <div class="dash-stats inv-stats" id="inv-stats"></div>
+            <div class="table-card card flush">
+              <div class="table-head inv-head">
+                <div class="segmented" id="invoice-tabs">
+                  <button type="button" class="qbtn active" data-tab="ORDER">Invoice Order <b data-inv-count="ORDER"></b></button>
+                  <button type="button" class="qbtn" data-tab="CANCEL">Invoice Cancel <b data-inv-count="CANCEL"></b></button>
+                </div>
+                <label class="inv-search input-icon" data-icon="search">
+                  <input type="search" id="inv-search" placeholder="Cari no. invoice, Order ID, fleet" aria-label="Cari invoice" autocomplete="off">
+                </label>
+              </div>
+              <div class="table-wrap" id="invoice-list"></div>
             </div>
-            <div class="invoice-grid" id="invoice-list"></div>
           </div>
         </section>
 
