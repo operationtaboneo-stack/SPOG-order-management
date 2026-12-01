@@ -502,8 +502,13 @@
     if (!canComplete(r)) return '';
     return '<button type="button" class="btn-cancel-soft btn-act" data-complete="' + esc(r.orderId) + '" title="Upload SPOG dan complete">' + icon('upload') + 'Complete</button>';
   }
+  function canAccCancel(r) { return isAgentRole() && !!r.cancel && !r.accCancel; }
+  function accCancelBtn(r) {
+    if (!canAccCancel(r)) return '';
+    return '<button type="button" class="btn-cancel-soft btn-act" data-acccancel="' + esc(r.orderId) + '" title="Accept cancel order ini">' + icon('checkCircle') + 'Accept Cancel</button>';
+  }
   function actionBtns(r) {
-    var h = acceptBtn(r) + completeBtn(r) + editBtn(r) + cancelBtn(r) + deleteBtn(r);
+    var h = accCancelBtn(r) + acceptBtn(r) + completeBtn(r) + editBtn(r) + cancelBtn(r) + deleteBtn(r);
     return h ? '<div class="oc-actions">' + h + '</div>' : '';
   }
 
@@ -528,6 +533,8 @@
     if (db) { e.stopPropagation(); openDeleteDialog(db.getAttribute('data-delete')); return; }
     var ab = e.target.closest('[data-accept]');
     if (ab) { e.stopPropagation(); openAcceptDialog(ab.getAttribute('data-accept')); return; }
+    var acb = e.target.closest('[data-acccancel]');
+    if (acb) { e.stopPropagation(); openAccCancelDialog(acb.getAttribute('data-acccancel')); return; }
     var kb = e.target.closest('[data-complete]');
     if (kb) { e.stopPropagation(); openCompleteDialog(kb.getAttribute('data-complete')); return; }
     var eb = e.target.closest('[data-edit]');
@@ -1293,7 +1300,7 @@
       (r.cancel ? '<div class="cancel-reason">' + icon('ban') + '<div><b>Alasan cancel</b>' +
         (cancelRemark(r) ? '<p>' + esc(cancelRemark(r)) + '</p>' : '<p class="empty-note">Tanpa alasan tercatat</p>') +
         '<small>' + esc(r.cancel.cancelId) + ' · ' + fmtDT(r.cancel.timestamp) + '</small></div></div>' : '') +
-      ((docs || canAccept(r) || canComplete(r) || canEdit(r) || canCancel(r) || canDelete(r)) ? '<div class="doc-btns" style="flex-wrap:wrap">' + docs + actionBtns(r) + '</div>' : '') +
+      ((docs || canAccCancel(r) || canAccept(r) || canComplete(r) || canEdit(r) || canCancel(r) || canDelete(r)) ? '<div class="doc-btns" style="flex-wrap:wrap">' + docs + actionBtns(r) + '</div>' : '') +
       stage('Order', 'filePlus', 'done', r.timestampOrder, kv([
         ['Fleet', r.fleet], ['From', r.from], ['To', r.to], ['Towing Tug', r.towingTug], ['Plan Movement', fmtDT(r.planMovement), true]
       ])) +
@@ -1386,7 +1393,37 @@
       '<div style="margin-top:6px">' + pill(r.status) + ' <span class="muted">Tug ' + esc(r.towingTug) + ' · Plan ' + fmtDT(r.planMovement) + '</span></div>';
   }
 
-  var acceptTarget = null, completeTarget = null;
+  var acceptTarget = null, completeTarget = null, accCancelTarget = null;
+
+  function openAccCancelDialog(orderId) {
+    var r = state.index[orderId];
+    if (!r || !canAccCancel(r)) return;
+    accCancelTarget = orderId;
+    setMsg($('#form-quickacccancel'), '');
+    $('#qac-summary').innerHTML = orderSummaryHtml(r) +
+      '<div style="margin-top:6px"><b>Alasan cancel:</b> ' + esc(cancelRemark(r) || 'tidak ada catatan') + '</div>';
+    $('#acccancel-dialog').classList.remove('hidden');
+  }
+  function closeAccCancelDialog() { accCancelTarget = null; $('#acccancel-dialog').classList.add('hidden'); }
+  $('#acccancel-dialog').addEventListener('click', function (e) {
+    if (e.target.id === 'acccancel-dialog' || e.target.closest('[data-close]')) closeAccCancelDialog();
+  });
+  $('#form-quickacccancel').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, r = state.index[accCancelTarget];
+    if (!r || !r.cancel) return;
+    setMsg(f, '');
+    busy(f, true);
+    authed('apiAcceptCancel', { cancelId: r.cancel.cancelId }).then(function (res) {
+      busy(f, false);
+      if (!res.ok) { setMsg(f, res.message, 'err'); lastRefresh = 0; refresh(); return; }
+      closeAccCancelDialog();
+      closeDrawer();
+      toast('Cancel di-accept · notifikasi dikirim ke Telegram');
+      lastRefresh = 0;
+      refresh().then(rerender);
+    });
+  });
 
   function openAcceptDialog(orderId) {
     var r = state.index[orderId];
@@ -1603,6 +1640,7 @@
     if (!$('#invoice-preview').classList.contains('hidden')) { closeInvoicePreview(); return; }
     if (!$('#cmdk').classList.contains('hidden')) { closeCmdk(); return; }
     if (!$('#accept-dialog').classList.contains('hidden')) { closeAcceptDialog(); return; }
+    if (!$('#acccancel-dialog').classList.contains('hidden')) { closeAccCancelDialog(); return; }
     if (!$('#complete-dialog').classList.contains('hidden')) { closeCompleteDialog(); return; }
     if (!$('#edit-dialog').classList.contains('hidden')) { closeEditDialog(); return; }
     if (!$('#cancel-dialog').classList.contains('hidden')) { closeCancelDialog(); return; }

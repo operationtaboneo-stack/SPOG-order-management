@@ -553,6 +553,22 @@
     </form>
   </div>
 
+  <!-- ===================== DIALOG ACCEPT CANCEL ===================== -->
+  <div class="dialog-wrap hidden" id="acccancel-dialog">
+    <form class="dialog" id="form-quickacccancel" role="dialog" aria-modal="true" aria-labelledby="qac-title" novalidate>
+      <div class="form-head">
+        <span class="form-icon" data-icon="checkCircle"></span>
+        <div><h2 id="qac-title">Accept cancel</h2><p>Dikirim sebagai notifikasi ke grup Telegram</p></div>
+      </div>
+      <div class="qc-summary" id="qac-summary"></div>
+      <div class="form-msg" data-msg></div>
+      <div class="form-actions">
+        <button class="btn" type="submit"><span data-icon="checkCircle"></span>Accept cancel</button>
+        <button class="btn btn-secondary" type="button" data-close>Batal</button>
+      </div>
+    </form>
+  </div>
+
   <!-- ===================== DIALOG COMPLETE (UPLOAD SPOG) ===================== -->
   <div class="dialog-wrap hidden" id="complete-dialog">
     <form class="dialog" id="form-quickcomplete" role="dialog" aria-modal="true" aria-labelledby="qk-title" novalidate>
