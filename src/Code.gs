@@ -57,7 +57,7 @@ const INVOICE_ORDER_FOLDER_ID = '1pLZI1R0SyFemcQ-FLp9ZNLoSlzx5MGvf';
 const INVOICE_CANCEL_FOLDER_ID = '1HKjZPol3mRbtcBlW667ceg7l91IIErMi';
 
 // Fixed values untuk invoice header
-const INVOICE_TO = 'Agent Katimun';
+const INVOICE_TO = 'Agent Katimuri';
 const INVOICE_ORDER_BY = 'Maritim Barito Perkasa - Operation - Terminal Section';
 const INVOICE_JABATAN = 'Port Captain';
 
