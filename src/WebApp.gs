@@ -609,6 +609,7 @@ function readInvoiceDetail(type, invoiceNo) {
     if (!createdAt) { createdAt = r[tsCol]; file = r[fileCol]; }
     var item = { orderId: r[0], planMovement: r[6], fleet: r[2], from: r[3], to: r[4], towingTug: r[5] };
     if (isCancel) { item.cancelId = r[7]; item.timestampCancel = r[8]; item.remark = r[9]; }
+    else item.remark = r[10] || '';
     items.push(item);
   });
   if (!items.length) return null;

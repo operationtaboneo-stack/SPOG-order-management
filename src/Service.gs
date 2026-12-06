@@ -750,6 +750,7 @@ function svcGenInvoiceOrder(dateStr) {
     var toIndex = headers.indexOf("To");
     var tugIndex = headers.indexOf("Towing Tug");
     var planIndex = headers.indexOf("Plan Movement");
+    var remarkIdx = headers.indexOf("Remark");
 
     if (timestampIndex === -1) {
       return svcFail('MISSING_COLUMN', 'Kolom "Timestamp Order" tidak ditemukan di sheet Order.');
@@ -761,6 +762,7 @@ function svcGenInvoiceOrder(dateStr) {
       if (isDeletedFlag(allData[i][7])) continue; // order dihapus
       if (ts instanceof Date && isSameDay(ts, targetDate)) {
         rows.push({
+          remark: remarkIdx === -1 ? '' : allData[i][remarkIdx],
           orderId: allData[i][orderIdIndex],
           timestampOrder: ts,
           fleet: allData[i][fleetIndex],
@@ -783,8 +785,10 @@ function svcGenInvoiceOrder(dateStr) {
       invoiceSheet.appendRow([
         'Order ID','Timestamp Order','Fleet','From','To',
         'Towing Tug','Plan Movement','Invoice Order No',
-        'Timestamp Invoice Order','File'
+        'Timestamp Invoice Order','File','Remark'
       ]);
+    } else if (invoiceSheet.getRange(1, 11).getValue() === '') {
+      invoiceSheet.getRange(1, 11).setValue('Remark');
     }
 
     var split = splitNewRows(invoiceSheet, rows);
@@ -801,11 +805,25 @@ function svcGenInvoiceOrder(dateStr) {
     var timestampInvoice = new Date();
     var sheetLink = createInvoiceSheet(invoiceNo, targetDate, split.fresh, 'ORDER');
 
+    // Isi kolom H (Remark) di file invoice
+    var invFile = SpreadsheetApp.openByUrl(sheetLink).getSheets()[0];
+    var remarkCol = 8, firstRow = 11;
+    if (invFile.getRange(firstRow - 1, remarkCol).getValue() === '') {
+      invFile.getRange(firstRow - 1, 7).copyTo(invFile.getRange(firstRow - 1, remarkCol), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      invFile.getRange(firstRow - 1, remarkCol).setValue('Remark');
+    }
+    invFile.getRange(firstRow, remarkCol, 200).clearContent();
+    for (var x = 0; x < split.fresh.length; x++) {
+      invFile.getRange(firstRow + x, remarkCol).setValue(split.fresh[x].remark || '');
+    }
+    invFile.getRange(firstRow, remarkCol, split.fresh.length, 1)
+           .setBorder(true, true, true, true, true, true);
+
     for (var m = 0; m < split.fresh.length; m++) {
       var o = split.fresh[m];
       invoiceSheet.appendRow([
         o.orderId, o.timestampOrder, o.fleet, o.from, o.to,
-        o.towingTug, o.planMovement, invoiceNo, timestampInvoice, sheetLink
+        o.towingTug, o.planMovement, invoiceNo, timestampInvoice, sheetLink, o.remark || ''
       ]);
     }
 

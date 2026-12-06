@@ -2056,9 +2056,7 @@
   function invoicePaperHtml(d) {
     var isCancel = d.type === 'CANCEL';
     var kind = isCancel ? 'Invoice Cancel Order' : 'Invoice Order';
-    var cols = isCancel
-      ? ['No', 'Order ID', 'Plan Movement', 'Fleet', 'Rute', 'Towing Tug', 'Remark']
-      : ['No', 'Order ID', 'Plan Movement', 'Fleet', 'Rute', 'Towing Tug'];
+    var cols = ['No', 'Order ID', 'Plan Movement', 'Fleet', 'Rute', 'Towing Tug', 'Remark'];
     var fleets = {};
     d.rows.forEach(function (r) { fleets[r.fleet] = 1; });
 
@@ -2071,7 +2069,7 @@
         ['Rute', esc(r.from) + ' <span class="ip-arrow">→</span> ' + esc(r.to)],
         ['Towing Tug', esc(r.towingTug || '–')]
       ];
-      if (isCancel) cells.push(['Remark', r.remark ? esc(r.remark) : '<span class="ip-dim">–</span>']);
+      cells.push(['Remark', r.remark ? esc(r.remark) : '<span class="ip-dim">–</span>']);
       return '<tr>' + cells.map(function (c) { return '<td data-label="' + c[0] + '"><div class="ip-cell">' + c[1] + '</div></td>'; }).join('') + '</tr>';
     }).join('');
 
