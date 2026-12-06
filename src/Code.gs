@@ -313,6 +313,7 @@ function msgOrderSaved(data) {
   confirmMsg += `📍 *To:* ${data.to}\n`;
   confirmMsg += `🚤 *Towing Tug:* ${data.towingTug}\n`;
   confirmMsg += `📅 *Plan Movement:*\n   ${formatDateTimeForDisplay(data.planMovement)}\n`;
+  confirmMsg += `📝 *Remark:* ${escapeMarkdown(data.remark || '')}\n`;
   confirmMsg += `🕐 *Timestamp Order:*\n   ${formatDateTimeForDisplay(data.timestampOrder)}`;
   return confirmMsg;
 }
@@ -1063,14 +1064,16 @@ function handleFormatCommand(chatId) {
   formatMsg += `To: [Posisi Tujuan]\n`;
   formatMsg += `Towing Tug: [Nama Towing Tug]\n`;
   formatMsg += `Plan Movement: [DD/MM/YYYY HH:MM]\n`;
+  formatMsg += `Remark: [Catatan order]\n`;
   formatMsg += `\`\`\`\n`;
   formatMsg += `💡 Contoh:\n`;
   formatMsg += `\`Fleet: TB Kalimantan\`\n`;
   formatMsg += `\`From: Jetty A\`\n`;
   formatMsg += `\`To: Jetty B\`\n`;
   formatMsg += `\`Towing Tug: TB Mentari\`\n`;
-  formatMsg += `\`Plan Movement: 15/03/2025 08:30\`\n\n`;
-  
+  formatMsg += `\`Plan Movement: 15/03/2025 08:30\`\n`;
+  formatMsg += `\`Remark: Muat batubara\`\n\n`;
+
   formatMsg += `2️⃣ *PERINTAH /AccOrder*\n`;
   formatMsg += `Accept order dari agen\n\n`;
   formatMsg += `📝 Format:\n`;
@@ -1221,6 +1224,8 @@ function parseMessage(text, sheetName) {
         data.towingTug = extractValue(line, 'towing tug');
       } else if (lineLower.startsWith('plan movement:')) {
         data.planMovement = extractValue(line, 'plan movement');
+      } else if (lineLower.startsWith('remark:')) {
+        data.remark = extractValue(line, 'remark');
       }
     } else if (sheetName === SHEET_ACCEPT_ORDER) {
       if (lineLower.startsWith('order id:')) {
@@ -1257,7 +1262,7 @@ function parseMessage(text, sheetName) {
   var isValid = true;
   
   if (sheetName === SHEET_ORDER) {
-    if (!data.fleet || !data.from || !data.to || !data.towingTug || !data.planMovement) {
+    if (!data.fleet || !data.from || !data.to || !data.towingTug || !data.planMovement || !data.remark) {
       isValid = false;
     }
   } else if (sheetName === SHEET_ACCEPT_ORDER) {
@@ -1436,6 +1441,12 @@ function saveToSheet(data, sheetName) {
       data.towingTug,
       data.planMovement
     ]);
+    // Remark di kolom K (kolom H-J dipakai flag hapus: Deleted | Deleted By | Deleted At)
+    var newRow = sheet.getLastRow();
+    if (sheet.getRange(1, ORDER_REMARK_COL).getValue() !== 'Remark') {
+      sheet.getRange(1, ORDER_REMARK_COL).setValue('Remark');
+    }
+    sheet.getRange(newRow, ORDER_REMARK_COL).setValue(data.remark || '');
   } else if (sheetName === SHEET_ACCEPT_ORDER) {
     sheet.appendRow([
       data.orderId,

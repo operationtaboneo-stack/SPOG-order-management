@@ -310,6 +310,7 @@ function buildOrderRecords(opts) {
       to: o[4],
       towingTug: o[5],
       planMovement: o[6],
+      remark: o[10] || '',
       status: statusFromFlags({
         inOrder: true,
         inAcceptOrder: !!a,

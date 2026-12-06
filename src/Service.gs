@@ -45,6 +45,7 @@ function cleanText(value) {
 // ============================================================================
 
 var ORDER_DEL_HEADERS = ['Deleted', 'Deleted By', 'Deleted At'];
+var ORDER_REMARK_COL = 11; // kolom K sheet Order: Remark
 
 function isDeletedFlag(v) {
   return v === true || v === 'TRUE' || v === 'true';
@@ -212,11 +213,12 @@ function svcCreateOrder(fields) {
     from: cleanText(fields.from),
     to: cleanText(fields.to),
     towingTug: cleanText(fields.towingTug),
-    planMovement: cleanText(fields.planMovement)
+    planMovement: cleanText(fields.planMovement),
+    remark: cleanText(fields.remark)
   };
 
-  if (!data.fleet || !data.from || !data.to || !data.towingTug || !data.planMovement) {
-    return svcFail('INVALID_DATA', 'Semua field wajib diisi: Fleet, From, To, Towing Tug, Plan Movement.');
+  if (!data.fleet || !data.from || !data.to || !data.towingTug || !data.planMovement || !data.remark) {
+    return svcFail('INVALID_DATA', 'Semua field wajib diisi: Fleet, From, To, Towing Tug, Plan Movement, Remark.');
   }
 
   if (!isValidDateTimeFormat(data.planMovement)) {

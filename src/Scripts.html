@@ -1240,14 +1240,14 @@
   $('#btn-export').addEventListener('click', function () {
     var list = filteredOrders();
     if (!list.length) { toast('Tidak ada data untuk diexport.', 'alert'); return; }
-    var cols = ['Order ID', 'Timestamp Order', 'Fleet', 'From', 'To', 'Towing Tug', 'Plan Movement', 'Status',
+    var cols = ['Order ID', 'Timestamp Order', 'Fleet', 'From', 'To', 'Towing Tug', 'Plan Movement', 'Remark Order', 'Status',
       'Accept Order ID', 'Timestamp Accept', 'Complete ID', 'Timestamp Complete', 'Issued Date', 'Durasi', 'Remark Complete', 'File SPOG',
       'Cancel ID', 'Timestamp Cancel', 'Remark Cancel', 'Accept Cancel ID', 'Timestamp Accept Cancel',
       'Invoice Order No', 'File Invoice Order', 'Invoice Cancel No', 'File Invoice Cancel', 'Lewat KPI 4 Jam'];
     var g = function (o, k) { return o ? o[k] : ''; };
     var lines = [cols];
     list.forEach(function (r) {
-      lines.push([r.orderId, r.timestampOrder, r.fleet, r.from, r.to, r.towingTug, r.planMovement, r.status,
+      lines.push([r.orderId, r.timestampOrder, r.fleet, r.from, r.to, r.towingTug, r.planMovement, r.remark || '', r.status,
         g(r.accept, 'acceptOrderId'), g(r.accept, 'timestamp'),
         g(r.complete, 'completeId'), g(r.complete, 'timestamp'), g(r.complete, 'issuedDate'), g(r.complete, 'duration'), g(r.complete, 'remark'), g(r.complete, 'file'),
         g(r.cancel, 'cancelId'), g(r.cancel, 'timestamp'), g(r.cancel, 'remark'),
@@ -1303,7 +1303,7 @@
       ((docs || canAccCancel(r) || canAccept(r) || canComplete(r) || canEdit(r) || canCancel(r) || canDelete(r)) ? '<div class="doc-btns" style="flex-wrap:wrap">' + docs + actionBtns(r) + '</div>' : '') +
       stage('Order', 'filePlus', 'done', r.timestampOrder, kv([
         ['Fleet', r.fleet], ['From', r.from], ['To', r.to], ['Towing Tug', r.towingTug], ['Plan Movement', fmtDT(r.planMovement), true]
-      ])) +
+      ].concat(r.remark ? [['Remark', r.remark]] : []))) +
       stage('Accept order', 'check', r.accept ? 'done' : 'pending', r.accept && r.accept.timestamp, r.accept && kv([
         ['Accept Order ID', r.accept.acceptOrderId], ['Status', r.accept.status]
       ])) +
@@ -1776,12 +1776,14 @@
     order: function (f) {
       return authed('apiCreateOrder', {
         fleet: f.fleet.value, from: f.from.value, to: f.to.value,
-        towingTug: f.towingTug.value, planMovement: toBotDateTime(f.planMovement.value)
+        towingTug: f.towingTug.value, planMovement: toBotDateTime(f.planMovement.value),
+        remark: f.remark.value
       }).then(function (res) {
         if (res.ok) showResult('Order tersimpan', NOTIF, [
           ['Order ID', '<span class="oid">' + esc(res.data.orderId) + '</span>', true],
           ['Fleet', res.data.fleet], ['Rute', res.data.from + ' → ' + res.data.to],
-          ['Towing Tug', res.data.towingTug], ['Plan Movement', fmtDT(res.data.planMovement), true]
+          ['Towing Tug', res.data.towingTug], ['Plan Movement', fmtDT(res.data.planMovement), true],
+          ['Remark', res.data.remark]
         ]);
         return res;
       });
